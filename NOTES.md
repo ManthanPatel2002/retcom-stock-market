@@ -1,3 +1,5 @@
 # Notes
-## Current goal
-- Skeleton ready; pick market data source (NSE/BSE?) and first strategy.
+## Done
+- 2026-12-04: Quote model + Yahoo provider (NSE/BSE), 18 tests.
+## Next
+- Historical OHLC fetch, indicators (SMA/EMA/RSI), first strategy signal.
