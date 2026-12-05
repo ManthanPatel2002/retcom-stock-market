@@ -13,3 +13,5 @@ data/raw/*
 # Advisor runtime (local only)
 data/advisor/
 reports/
+# Market-data runtime (tick recordings, local only)
+data/md/
