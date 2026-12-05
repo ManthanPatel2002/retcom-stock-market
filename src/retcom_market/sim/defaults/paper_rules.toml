@@ -1,0 +1,231 @@
+# Paper-trading rules (dated). Read with as_of = trade date; latest effective_from <= date wins.
+# Sources: knowledge/01-history-and-basics/taxes-and-costs.md (statutory),
+# angelone.in/list-of-charges (read 2026-12-05; page undated, "changes intimated 30 days in advance"),
+# knowledge/07-other-instruments/{commodity,currency}-derivatives.md, knowledge/02-official-sources/*.
+# Rates are fractions (0.001 = 0.1%). verify = true marks values that need a re-check.
+
+# ---------------------------------------------------------------- statutory + exchange charges
+# side: stt_buy/stt_sell apply to traded value (options/premium-based segments: premium value).
+[[charges]]
+key = "eq_delivery"
+effective_from = "2020-07-01"
+source = "taxes-and-costs.md; angelone.in/list-of-charges"
+stt_buy = "0.001"
+stt_sell = "0.001"
+stamp_buy = "0.00015"
+exch = { NSE = "0.000030699", BSE = "0.0000375" }
+ipft = "0.000000001"
+verify = true   # BSE varies by scrip group; group A/B used
+
+[[charges]]
+key = "eq_intraday"
+effective_from = "2020-07-01"
+source = "taxes-and-costs.md; angelone.in/list-of-charges"
+stt_buy = "0"
+stt_sell = "0.00025"
+stamp_buy = "0.00003"
+exch = { NSE = "0.000030699", BSE = "0.0000375" }
+ipft = "0.000000001"
+
+[[charges]]
+key = "fut"
+effective_from = "2020-07-01"
+source = "taxes-and-costs.md (pre-Apr-2026 STT)"
+stt_buy = "0"
+stt_sell = "0.0002"
+stamp_buy = "0.00002"
+exch = { NFO = "0.000018299", BFO = "0" }
+ipft = "0.000000001"
+
+[[charges]]
+key = "fut"
+effective_from = "2026-04-01"
+source = "taxes-and-costs.md (Budget 2026-27 STT); angelone.in/list-of-charges"
+stt_buy = "0"
+stt_sell = "0.0005"
+stamp_buy = "0.00002"
+exch = { NFO = "0.000018299", BFO = "0" }
+ipft = "0.000000001"
+
+[[charges]]
+key = "opt"
+effective_from = "2020-07-01"
+source = "taxes-and-costs.md (pre-Apr-2026 STT)"
+stt_buy = "0"
+stt_sell = "0.001"
+stt_exercise = "0.00125"
+stamp_buy = "0.00003"
+exch = { NFO = "0.000355299", BFO = "0.000325" }
+ipft = "0.000000001"
+
+[[charges]]
+key = "opt"
+effective_from = "2026-04-01"
+source = "taxes-and-costs.md (0.15% premium sell, 0.15% intrinsic on exercise); angelone.in"
+stt_buy = "0"
+stt_sell = "0.0015"
+stt_exercise = "0.0015"
+stamp_buy = "0.00003"
+exch = { NFO = "0.000355299", BFO = "0.000325" }
+ipft = "0.000000001"
+
+[[charges]]
+key = "cur_fut"
+effective_from = "2020-07-01"
+source = "angelone.in/list-of-charges (currency block inferred by position)"
+stt_buy = "0"
+stt_sell = "0"
+stamp_buy = "0.000001"
+exch = { CDS = "0.0000035" }
+ipft = "0.0000005"
+verify = true
+
+[[charges]]
+key = "cur_opt"
+effective_from = "2020-07-01"
+source = "angelone.in/list-of-charges (currency block inferred by position)"
+stt_buy = "0"
+stt_sell = "0"
+stamp_buy = "0.00003"
+exch = { CDS = "0.000311" }
+ipft = "0.00002"
+verify = true
+
+[[charges]]
+key = "com_fut"
+effective_from = "2020-07-01"
+source = "commodity-derivatives.md (CTT 0.01% sell, non-agri); angelone.in (MCX fut 0.0021%)"
+stt_buy = "0"
+stt_sell = "0.0001"   # CTT
+stamp_buy = "0.00002"
+exch = { MCX = "0.000021" }
+ipft = "0"
+
+[[charges]]
+key = "com_opt"
+effective_from = "2020-07-01"
+source = "commodity-derivatives.md (CTT 0.05% premium sell); angelone.in (MCX opt 0.0418%)"
+stt_buy = "0"
+stt_sell = "0.0005"   # CTT on premium
+stamp_buy = "0.00003"
+exch = { MCX = "0.000418" }
+ipft = "0"
+
+[common]
+effective_from = "2020-07-01"
+sebi_per_crore = "10"
+gst = "0.18"   # on brokerage + exchange + SEBI + IPFT
+
+# ---------------------------------------------------------------- broker profiles
+[[brokers]]
+key = "angelone"
+effective_from = "2020-01-01"
+source = "angelone.in/list-of-charges (read 2026-12-05)"
+equity_pct = "0.001"         # delivery + intraday: lower of Rs 20 or 0.1% per executed order
+equity_cap = "20"
+equity_min = "5"
+derivative_flat = "20"       # F&O, currency, commodity: Rs 20 per executed order
+dp_per_sell_scrip = "20"     # + GST, delivery sell days only
+auto_sqoff_fee = "0"         # "same as brokerage, no additional penalty"
+
+[[brokers]]
+key = "zero"                 # for research comparisons
+effective_from = "2020-01-01"
+source = "synthetic"
+equity_pct = "0"
+equity_cap = "0"
+equity_min = "0"
+derivative_flat = "0"
+dp_per_sell_scrip = "0"
+auto_sqoff_fee = "0"
+
+# ---------------------------------------------------------------- sessions (IST)
+# mis_squareoff defaults are typical broker practice [Verify Angel One]; all configurable.
+[[sessions]]
+exchange = "NSE"
+effective_from = "2020-01-01"
+open = "09:15"
+close = "15:30"
+mis_squareoff = "15:15"
+mis_no_new_after = "15:10"
+source = "trading-hours-and-sessions.md"
+
+[[sessions]]
+exchange = "BSE"
+effective_from = "2020-01-01"
+open = "09:15"
+close = "15:30"
+mis_squareoff = "15:15"
+mis_no_new_after = "15:10"
+source = "trading-hours-and-sessions.md"
+
+[[sessions]]
+exchange = "NFO"
+effective_from = "2020-01-01"
+open = "09:15"
+close = "15:30"
+mis_squareoff = "15:25"
+mis_no_new_after = "15:20"
+source = "trading-hours-and-sessions.md; fno-on-brokers.md §4"
+
+[[sessions]]
+exchange = "BFO"
+effective_from = "2020-01-01"
+open = "09:15"
+close = "15:30"
+mis_squareoff = "15:25"
+mis_no_new_after = "15:20"
+source = "trading-hours-and-sessions.md"
+
+[[sessions]]
+exchange = "CDS"
+effective_from = "2020-01-01"
+open = "09:00"
+close = "17:00"
+mis_squareoff = "16:45"
+mis_no_new_after = "16:40"
+source = "currency-derivatives.md"
+
+[[sessions]]
+exchange = "MCX"
+effective_from = "2020-01-01"
+open = "09:00"
+close = "23:30"              # 23:55 when US DST is off: set close_winter
+close_winter = "23:55"
+mis_squareoff = "23:00"
+mis_squareoff_winter = "23:25"
+mis_no_new_after = "22:55"
+source = "commodity-derivatives.md"
+
+# ---------------------------------------------------------------- holidays per exchange group
+# Filled by `md rules holidays import` from official exchange lists; empty = weekends only.
+[holidays]
+EQ = []      # NSE, BSE, NFO, BFO, CDS
+MCX = []     # MCX trading holidays (evening session may differ: mcx_evening_open)
+MCX_EVENING_OPEN = []
+
+# ---------------------------------------------------------------- margin estimate model (D3)
+# span_pct: price-scan range as a fraction of underlying; exposure_pct of notional.
+# Calibrated daily against Angel's margin API (calibration job overwrites in DB, not here).
+[margin]
+default_mis_leverage = "5"          # MIS equity when the intraday list has no multiplier
+min_var_elm = "0.20"                # floor for MIS equity margin (margin-rules.md)
+vol_scan = "0.04"                   # implied-vol scan (absolute, 4 vol points)
+short_option_min_pct = "0.03"       # minimum margin for deep OTM shorts (fraction of notional)
+expiry_week_delivery = ["0.10", "0.20", "0.35", "0.50"]   # stock F&O delivery margin, days before expiry 4..1 [Changes often]
+rms_squareoff_loss_pct = "0.90"     # auto square-off when MTM loss uses >= 90% of blocked margin
+
+[margin.classes]
+index = { span_pct = "0.09", exposure_pct = "0.02" }
+stock = { span_pct = "0.15", exposure_pct = "0.035" }
+commodity = { span_pct = "0.08", exposure_pct = "0.01" }
+currency = { span_pct = "0.025", exposure_pct = "0.01" }
+
+# ---------------------------------------------------------------- fill model
+[fills]
+latency_ms = 250
+slippage_bps = "2"                  # extra adverse slippage on market/stop fills
+stale_quote_seconds = 5
+ltp_mode_half_spread_bps = { index_option = "15", stock_option = "40", future = "2", equity = "5", commodity = "3", currency = "2" }
+fat_finger_pct = "0.20"             # limit price must be within 20% of LTP (options: see below)
+fat_finger_option_pct = "2.00"

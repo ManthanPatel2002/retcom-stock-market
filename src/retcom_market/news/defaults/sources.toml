@@ -1,0 +1,536 @@
+# News sources. Only official RSS feeds / public APIs that answered an automated client
+# and whose robots.txt allows them (checked 5 Dec 2026). See README "news sync" for the skip list.
+# tier: 1 official/regulator, 3 established media (knowledge/news/sources-*.md).
+# naive_tz: timezone to assume when a feed's date has no offset.
+
+[http]
+user_agent = "retcom-newsbot/0.1"
+timeout_s = 10.0
+max_bytes = 2000000
+min_host_spacing_s = 2.0
+
+[schedule]
+timezone = "Asia/Kolkata"
+active_start = 08:00:00
+active_end = 17:00:00
+off_hours_interval_s = 1800   # overnight: keep collecting slowly so nothing is missed
+max_backoff_s = 1800
+circuit_after_failures = 5
+jitter = 0.1
+job_timeout_s = 60
+
+[retention]
+raw_days = 30
+fetch_runs_days = 14
+
+[calendar]
+bls_ics_url = "https://www.bls.gov/schedule/news_release/bls.ics"
+bls_ics_interval_s = 86400
+bls_api_url = "https://api.bls.gov/publicAPI/v2/timeseries/data/"
+bls_actuals_interval_s = 120
+actuals_lookback_hours = 72
+
+# ---------- India, official ----------
+[[sources]]
+key = "rbi_press"
+name = "RBI press releases"
+kind = "rss"
+url = "https://www.rbi.org.in/pressreleases_rss.xml"
+region = "IN"
+tier = 1
+interval_s = 120
+naive_tz = "Asia/Kolkata"
+
+[[sources]]
+key = "rbi_notifications"
+name = "RBI notifications"
+kind = "rss"
+url = "https://www.rbi.org.in/notifications_rss.xml"
+region = "IN"
+tier = 1
+interval_s = 120
+default_categories = ["regulation"]
+naive_tz = "Asia/Kolkata"
+
+[[sources]]
+key = "sebi"
+name = "SEBI press releases, circulars, orders"
+kind = "rss"
+url = "https://www.sebi.gov.in/sebirss.xml"
+region = "IN"
+tier = 1
+interval_s = 120
+default_categories = ["regulation"]
+naive_tz = "Asia/Kolkata"
+
+[[sources]]
+key = "nse_announcements"
+name = "NSE corporate announcements"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml"
+region = "IN"
+tier = 1
+interval_s = 120
+enabled = false
+naive_tz = "Asia/Kolkata"
+note = "Disabled: times out for non-browser clients (5 Dec 2026). Enable only if NSE serves it."
+
+[[sources]]
+key = "nse_annual_reports"
+name = "NSE Annual Reports"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Annual_Reports.xml"
+region = "IN"
+tier = 1
+interval_s = 3600
+enabled = false
+default_categories = ["corporate_action"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_board_meetings"
+name = "NSE Board Meetings"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Board_Meetings.xml"
+region = "IN"
+tier = 1
+interval_s = 600
+enabled = false
+default_categories = ["earnings"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_brsr"
+name = "NSE BRSR reports"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/brsr.xml"
+region = "IN"
+tier = 1
+interval_s = 3600
+enabled = false
+default_categories = ["regulation"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_corporate_actions"
+name = "NSE Corporate Actions"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Corporate_action.xml"
+region = "IN"
+tier = 1
+interval_s = 600
+enabled = false
+default_categories = ["corporate_action"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_corp_governance"
+name = "NSE Corporate Governance"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Corporate_Governance.xml"
+region = "IN"
+tier = 1
+interval_s = 3600
+enabled = false
+default_categories = ["regulation"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_buyback"
+name = "NSE Daily Buy Back / Redemption"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Daily_Buyback.xml"
+region = "IN"
+tier = 1
+interval_s = 1800
+enabled = false
+default_categories = ["corporate_action"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_financial_results"
+name = "NSE Financial Results"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Financial_Results.xml"
+region = "IN"
+tier = 1
+interval_s = 300
+enabled = false
+default_categories = ["earnings"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_integrated_financials"
+name = "NSE Integrated Filing - Financials"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Integrated_Filing_Financials.xml"
+region = "IN"
+tier = 1
+interval_s = 600
+enabled = false
+default_categories = ["earnings"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_insider_trading"
+name = "NSE Insider Trading (PIT)"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/InsiderTrading.xml"
+region = "IN"
+tier = 1
+interval_s = 600
+enabled = false
+default_categories = ["corporate_action"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_investor_complaints"
+name = "NSE Investor Complaints"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Investor_Complaints.xml"
+region = "IN"
+tier = 1
+interval_s = 86400
+enabled = false
+default_categories = ["regulation"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_offer_documents"
+name = "NSE Issuer Offer documents"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Offer_Documents.xml"
+region = "IN"
+tier = 1
+interval_s = 3600
+enabled = false
+default_categories = ["corporate_action"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_related_party"
+name = "NSE Related Party Transactions"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Related_Party_Trans.xml"
+region = "IN"
+tier = 1
+interval_s = 3600
+enabled = false
+default_categories = ["regulation"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_sast_reg29"
+name = "NSE SAST Regulation 29 (substantial acquisition)"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Sast_Regulation29.xml"
+region = "IN"
+tier = 1
+interval_s = 600
+enabled = false
+default_categories = ["m_and_a"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_sast_reg31"
+name = "NSE SAST Regulation 31 (promoter encumbrance)"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Sast_Regulation31.xml"
+region = "IN"
+tier = 1
+interval_s = 600
+enabled = false
+default_categories = ["corporate_action"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_sast_encumbrance"
+name = "NSE Reason for Encumbrance"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Sast_ReasonForEncumbrance.xml"
+region = "IN"
+tier = 1
+interval_s = 1800
+enabled = false
+default_categories = ["corporate_action"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_secretarial_compliance"
+name = "NSE Secretarial Compliance"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Secretarial_Compliance.xml"
+region = "IN"
+tier = 1
+interval_s = 86400
+enabled = false
+default_categories = ["regulation"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_share_transfers"
+name = "NSE Share Transfers"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Share_Transfers.xml"
+region = "IN"
+tier = 1
+interval_s = 86400
+enabled = false
+default_categories = ["corporate_action"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_shareholding"
+name = "NSE Shareholding Pattern"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Shareholding_Pattern.xml"
+region = "IN"
+tier = 1
+interval_s = 3600
+enabled = false
+default_categories = ["corporate_action"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_deviation"
+name = "NSE Statement of Deviation & Variation"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Statement_Of_Deviation.xml"
+region = "IN"
+tier = 1
+interval_s = 3600
+enabled = false
+default_categories = ["regulation"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_unitholding"
+name = "NSE Unitholding Patterns"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Unitholding_Patterns.xml"
+region = "IN"
+tier = 1
+interval_s = 86400
+enabled = false
+default_categories = ["corporate_action"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_voting_results"
+name = "NSE Voting Results"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Voting_Results.xml"
+region = "IN"
+tier = 1
+interval_s = 3600
+enabled = false
+default_categories = ["corporate_action"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+[[sources]]
+key = "nse_circulars"
+name = "NSE NSE Circulars"
+kind = "rss"
+url = "https://nsearchives.nseindia.com/content/RSS/Circulars.xml"
+region = "IN"
+tier = 1
+interval_s = 600
+enabled = false
+default_categories = ["regulation"]
+naive_tz = "Asia/Kolkata"
+note = "Official NSE RSS (nseindia.in/static/rss-feed). Disabled: NSE CDN refuses non-browser clients (5 Dec 2026). Check with `news probe`."
+
+# ---------- US / global, official ----------
+[[sources]]
+key = "fed_press"
+name = "Federal Reserve press releases"
+kind = "rss"
+url = "https://www.federalreserve.gov/feeds/press_all.xml"
+region = "US"
+tier = 1
+interval_s = 120
+
+[[sources]]
+key = "bls_cpi"
+name = "BLS Consumer Price Index releases"
+kind = "rss"
+url = "https://www.bls.gov/feed/cpi.rss"
+region = "US"
+tier = 1
+interval_s = 120
+default_categories = ["inflation"]
+naive_tz = "America/New_York"
+
+[[sources]]
+key = "bls_empsit"
+name = "BLS Employment Situation releases"
+kind = "rss"
+url = "https://www.bls.gov/feed/empsit.rss"
+region = "US"
+tier = 1
+interval_s = 120
+default_categories = ["jobs"]
+naive_tz = "America/New_York"
+
+[[sources]]
+key = "bls_ppi"
+name = "BLS Producer Price Index releases"
+kind = "rss"
+url = "https://www.bls.gov/feed/ppi.rss"
+region = "US"
+tier = 1
+interval_s = 300
+default_categories = ["inflation"]
+naive_tz = "America/New_York"
+
+[[sources]]
+key = "bls_jolts"
+name = "BLS Job Openings (JOLTS) releases"
+kind = "rss"
+url = "https://www.bls.gov/feed/jolts.rss"
+region = "US"
+tier = 1
+interval_s = 300
+default_categories = ["jobs"]
+naive_tz = "America/New_York"
+
+[[sources]]
+key = "bea"
+name = "BEA releases (GDP, PCE, trade)"
+kind = "rss"
+url = "https://apps.bea.gov/rss/rss.xml"
+region = "US"
+tier = 1
+interval_s = 300
+default_categories = ["growth"]
+naive_tz = "America/New_York"
+
+[[sources]]
+key = "ecb_press"
+name = "ECB press releases"
+kind = "rss"
+url = "https://www.ecb.europa.eu/rss/press.html"
+region = "GLOBAL"
+tier = 1
+interval_s = 600
+
+[[sources]]
+key = "eia"
+name = "EIA Today in Energy"
+kind = "rss"
+url = "https://www.eia.gov/rss/todayinenergy.xml"
+region = "GLOBAL"
+tier = 1
+interval_s = 900
+default_categories = ["commodities"]
+naive_tz = "America/New_York"
+
+# ---------- Media (tier 3) ----------
+[[sources]]
+key = "et_markets"
+name = "Economic Times — Markets"
+kind = "rss"
+url = "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms"
+region = "IN"
+tier = 3
+interval_s = 120
+naive_tz = "Asia/Kolkata"
+
+[[sources]]
+key = "et_stocks"
+name = "Economic Times — Stocks"
+kind = "rss"
+url = "https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms"
+region = "IN"
+tier = 3
+interval_s = 120
+naive_tz = "Asia/Kolkata"
+
+[[sources]]
+key = "et_economy"
+name = "Economic Times — Economy"
+kind = "rss"
+url = "https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms"
+region = "IN"
+tier = 3
+interval_s = 180
+naive_tz = "Asia/Kolkata"
+
+[[sources]]
+key = "mint_markets"
+name = "Mint — Markets"
+kind = "rss"
+url = "https://www.livemint.com/rss/markets"
+region = "IN"
+tier = 3
+interval_s = 180
+naive_tz = "Asia/Kolkata"
+
+[[sources]]
+key = "mint_economy"
+name = "Mint — Economy"
+kind = "rss"
+url = "https://www.livemint.com/rss/economy"
+region = "IN"
+tier = 3
+interval_s = 300
+naive_tz = "Asia/Kolkata"
+
+[[sources]]
+key = "hbl_markets"
+name = "BusinessLine — Markets"
+kind = "rss"
+url = "https://www.thehindubusinessline.com/markets/feeder/default.rss"
+region = "IN"
+tier = 3
+interval_s = 300
+naive_tz = "Asia/Kolkata"
+
+[[sources]]
+key = "hbl_economy"
+name = "BusinessLine — Economy"
+kind = "rss"
+url = "https://www.thehindubusinessline.com/economy/feeder/default.rss"
+region = "IN"
+tier = 3
+interval_s = 300
+naive_tz = "Asia/Kolkata"
+
+[[sources]]
+key = "cnbc_top"
+name = "CNBC — Top news"
+kind = "rss"
+url = "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+region = "US"
+tier = 3
+interval_s = 180
+
+[[sources]]
+key = "cnbc_economy"
+name = "CNBC — Economy"
+kind = "rss"
+url = "https://www.cnbc.com/id/20910258/device/rss/rss.html"
+region = "US"
+tier = 3
+interval_s = 300

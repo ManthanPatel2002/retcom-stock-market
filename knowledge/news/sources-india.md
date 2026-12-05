@@ -44,6 +44,20 @@ below was added by Claude** (as of 5 Dec 2026). Paywall/RSS details **[Changes o
 | CCIL / FBIL | ccilindia.com ; fbil.org.in | Bond yields, reference rates (USD/INR FBIL reference) |
 | IMD | https://mausam.imd.gov.in/ | Monsoon forecasts (rural, FMCG, agri) |
 
+### 3a. NSE official RSS feeds and NSE terms (checked 5 Dec 2026)
+- **[Fact]** nseindia.com now redirects to **nseindia.in**. Its Terms of Use say users are "prohibited to conduct any
+  systematic or automated data collection activities (including scraping, data mining, data extraction and data
+  harvesting)". So we do not scrape or browser-automate NSE pages.
+- **[Fact]** NSE publishes 23 RSS feeds (list page: https://www.nseindia.in/static/rss-feed), all at
+  `https://nsearchives.nseindia.com/content/RSS/<file>.xml`: Online_announcements, Annual_Reports, Board_Meetings,
+  brsr, Corporate_action, Corporate_Governance, Daily_Buyback, Financial_Results, Integrated_Filing_Financials,
+  InsiderTrading, Investor_Complaints, Offer_Documents, Related_Party_Trans, Sast_Regulation29, Sast_Regulation31,
+  Sast_ReasonForEncumbrance, Secretarial_Compliance, Share_Transfers, Shareholding_Pattern, Statement_Of_Deviation,
+  Unitholding_Patterns, Voting_Results, Circulars.
+- **[Fact]** These feeds cover filings only. FII/DII flows, participant-wise OI and bulk/block deals are **not** in the RSS list.
+- **[Changes often]** On 5 Dec 2026, every feed timed out for a non-browser client with an honest User-Agent (Akamai CDN).
+  They are configured in the news sync as disabled. `python -m retcom_market.news probe` re-checks them.
+
 ### 4. Reliability notes **[Opinion, based on observed practice]**
 - **Headline ≠ filing.** Portals publish within minutes of an exchange filing, sometimes with
   wrong numbers (standalone vs consolidated, YoY vs QoQ). Always open the filing.

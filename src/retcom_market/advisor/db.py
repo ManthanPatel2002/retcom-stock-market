@@ -1,0 +1,263 @@
+"""ORM for schema ``advisor`` (SQLAlchemy 2). Portable: PostgreSQL (approved) or SQLite (dev/dry
+run).
+
+Money and prices use ``DecimalType``: NUMERIC on PostgreSQL, exact TEXT on SQLite (never float).
+Datetimes use ``UTCDateTime``: always timezone-aware UTC on read.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    Dialect,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    Numeric,
+    String,
+    create_engine,
+    event,
+)
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+from sqlalchemy.types import TypeDecorator, TypeEngine
+
+SCHEMA = "advisor"
+metadata = MetaData(schema=SCHEMA)
+
+
+class DecimalType(TypeDecorator[Decimal]):
+    impl = String(40)
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect: Dialect) -> TypeEngine[Any]:
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(Numeric(24, 8))
+        return dialect.type_descriptor(String(40))
+
+    def process_bind_param(self, value: Decimal | None, dialect: Dialect) -> Any:
+        if value is None:
+            return None
+        if not isinstance(value, Decimal) or not value.is_finite():
+            raise TypeError("DecimalType needs a finite Decimal")
+        return value if dialect.name == "postgresql" else str(value)
+
+    def process_result_value(self, value: Any, dialect: Dialect) -> Decimal | None:
+        return None if value is None else Decimal(str(value))
+
+
+class UTCDateTime(TypeDecorator[datetime]):
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError("naive datetime not allowed")
+        return value.astimezone(UTC)
+
+    def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        if value is None:
+            return None
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+class Base(DeclarativeBase):
+    metadata = metadata
+
+
+def now_utc() -> datetime:
+    return datetime.now(UTC)
+
+
+class Run(Base):
+    __tablename__ = "runs"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    type: Mapped[str] = mapped_column(String(20))
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    status: Mapped[str] = mapped_column(String(20), default="running")
+    cost_usd: Mapped[Decimal | None] = mapped_column(DecimalType)
+    notes: Mapped[str] = mapped_column(String(2000), default="")
+
+
+class Snapshot(Base):
+    __tablename__ = "snapshots"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(40), index=True)
+    source: Mapped[str] = mapped_column(String(80))
+    as_of: Mapped[datetime] = mapped_column(UTCDateTime)
+    available_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON)
+    checksum: Mapped[str] = mapped_column(String(64))
+
+
+class AgentReportRow(Base):
+    __tablename__ = "agent_reports"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(64), index=True)
+    agent: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    report: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
+class AgentViewRow(Base):
+    __tablename__ = "agent_views"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(64), index=True)
+    agent: Mapped[str] = mapped_column(String(40), index=True)
+    instrument: Mapped[str] = mapped_column(String(60))
+    bias: Mapped[str] = mapped_column(String(10))
+    strength: Mapped[Decimal] = mapped_column(DecimalType)
+    horizon: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    ref_price: Mapped[Decimal | None] = mapped_column(DecimalType)
+    scored_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    outcome: Mapped[str | None] = mapped_column(String(10))  # correct / wrong / flat / no_data
+    move_pct: Mapped[Decimal | None] = mapped_column(DecimalType)
+
+
+class Recommendation(Base):
+    __tablename__ = "recommendations"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    run_id: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    strategy_id: Mapped[str] = mapped_column(String(40), index=True)
+    strategy_version: Mapped[int] = mapped_column(Integer)
+    timeframe: Mapped[str] = mapped_column(String(20), index=True)
+    exchange: Mapped[str] = mapped_column(String(8))
+    symbol: Mapped[str] = mapped_column(String(40), index=True)
+    segment: Mapped[str] = mapped_column(String(12))
+    side: Mapped[str] = mapped_column(String(4))
+    entry_type: Mapped[str] = mapped_column(String(20))
+    entry: Mapped[Decimal] = mapped_column(DecimalType)
+    stop_loss: Mapped[Decimal] = mapped_column(DecimalType)
+    targets: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    valid_until: Mapped[datetime] = mapped_column(UTCDateTime)
+    quantity: Mapped[int] = mapped_column(Integer)
+    lots: Mapped[int] = mapped_column(Integer)
+    lot_size: Mapped[int] = mapped_column(Integer)
+    risk_inr: Mapped[Decimal] = mapped_column(DecimalType)
+    risk_pct: Mapped[Decimal] = mapped_column(DecimalType)
+    reward_risk: Mapped[Decimal] = mapped_column(DecimalType)
+    costs_est_inr: Mapped[Decimal] = mapped_column(DecimalType)
+    confidence_score: Mapped[Decimal] = mapped_column(DecimalType)
+    confidence_band: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(String(20), default="proposed", index=True)
+    phase: Mapped[str] = mapped_column(String(12))
+    record: Mapped[dict[str, Any]] = mapped_column(JSON)  # full submitted + computed record
+
+
+class RecEvent(Base):
+    __tablename__ = "rec_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rec_id: Mapped[str] = mapped_column(ForeignKey(f"{SCHEMA}.recommendations.id"), index=True)
+    at: Mapped[datetime] = mapped_column(UTCDateTime)
+    event: Mapped[str] = mapped_column(String(30))
+    price: Mapped[Decimal | None] = mapped_column(DecimalType)
+    quantity: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(300), default="")
+
+
+class PaperTrade(Base):
+    __tablename__ = "paper_trades"
+    rec_id: Mapped[str] = mapped_column(
+        ForeignKey(f"{SCHEMA}.recommendations.id"), primary_key=True
+    )
+    entry_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    entry_price: Mapped[Decimal | None] = mapped_column(DecimalType)
+    qty_open: Mapped[int] = mapped_column(Integer, default=0)
+    qty_closed: Mapped[int] = mapped_column(Integer, default=0)
+    exit_value: Mapped[Decimal] = mapped_column(DecimalType, default=Decimal(0))
+    exit_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    exit_reason: Mapped[str | None] = mapped_column(String(30))
+    gross_pnl: Mapped[Decimal | None] = mapped_column(DecimalType)
+    charges: Mapped[dict[str, str] | None] = mapped_column(JSON)
+    net_pnl: Mapped[Decimal | None] = mapped_column(DecimalType)
+    r_multiple: Mapped[Decimal | None] = mapped_column(DecimalType)
+    mae: Mapped[Decimal | None] = mapped_column(DecimalType)  # worst adverse price seen
+    mfe: Mapped[Decimal | None] = mapped_column(DecimalType)  # best favourable price seen
+    last_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class Veto(Base):
+    __tablename__ = "vetoes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    symbol: Mapped[str] = mapped_column(String(40))
+    strategy_id: Mapped[str] = mapped_column(String(40))
+    reasons: Mapped[list[str]] = mapped_column(JSON)
+    candidate: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
+class StrategyVersion(Base):
+    __tablename__ = "strategy_versions"
+    strategy_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    status: Mapped[str] = mapped_column(String(12))  # active / shadow / paused / retired
+    params: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class AgentWeights(Base):
+    __tablename__ = "agent_weights"
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    status: Mapped[str] = mapped_column(String(12))  # active / shadow / retired
+    weights: Mapped[dict[str, str]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class Change(Base):
+    __tablename__ = "changes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    kind: Mapped[str] = mapped_column(String(20))  # strategy_params / agent_weights / risk_config
+    target: Mapped[str] = mapped_column(String(60))
+    hypothesis: Mapped[str] = mapped_column(String(1000))
+    before: Mapped[dict[str, Any]] = mapped_column(JSON)
+    after: Mapped[dict[str, Any]] = mapped_column(JSON)
+    before_metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    after_metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(20), default="proposed")
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    rollback_of: Mapped[int | None] = mapped_column(Integer)
+
+
+Index("ix_advisor_rec_status_tf", Recommendation.status, Recommendation.timeframe)
+
+
+def make_engine(url: str) -> Engine:
+    if url.startswith("sqlite"):
+        eng = create_engine(url, execution_options={"schema_translate_map": {SCHEMA: None}})
+
+        @event.listens_for(eng, "connect")
+        def _fk(dbapi_conn: Any, _rec: Any) -> None:
+            cur = dbapi_conn.cursor()
+            cur.execute("PRAGMA foreign_keys=ON")
+            cur.close()
+
+        return eng
+    return create_engine(url, pool_pre_ping=True)
+
+
+def create_all_sqlite(engine: Engine) -> None:
+    """Dev/dry-run only. PostgreSQL uses Alembic migration 0002."""
+    if engine.dialect.name != "sqlite":
+        raise RuntimeError("use alembic for PostgreSQL")
+    metadata.create_all(engine)
+
+
+def make_session_factory(engine: Engine) -> sessionmaker[Any]:
+    return sessionmaker(engine, expire_on_commit=False)

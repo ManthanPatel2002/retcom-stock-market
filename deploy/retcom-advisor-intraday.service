@@ -1,0 +1,9 @@
+[Unit]
+Description=Retcom Financial Advisor (intraday run, paper trading only)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/Documents/Retcom/stock-market/deploy/advisor-run.sh intraday
+TimeoutStartSec=30min
+NoNewPrivileges=true

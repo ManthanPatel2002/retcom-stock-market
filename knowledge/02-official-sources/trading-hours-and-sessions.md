@@ -67,7 +67,7 @@ close must know which rule produced it.
 IST = ZoneInfo("Asia/Kolkata")
 now_ist = now_utc.astimezone(IST)
 is_trading_day = now_ist.weekday() < 5 and now_ist.date() not in holidays
-is_open = is_trading_day and time(9,15) <= now_ist.time() < time(15,30)
+is_open = is_trading_day and time(9, 15) <= now_ist.time() < time(15, 30)
 ```
 
 ## How to use it in trading/investing

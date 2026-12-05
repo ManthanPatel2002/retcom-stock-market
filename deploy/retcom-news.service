@@ -1,0 +1,26 @@
+# systemd *user* service: keeps the news sync running all the time and restarts it on failure.
+# The scheduler itself polls fast 08:00-17:00 IST and slowly overnight (see README "News sync").
+# Install (once):
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/retcom-news.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now retcom-news
+#   loginctl enable-linger "$USER"      # keep it running when you are logged out / after reboot
+# Logs: journalctl --user -u retcom-news -f      Stop: systemctl --user stop retcom-news
+# Settings (DATABASE_URL, optional BLS_API_KEY) are read from stock-market/.env (git-ignored).
+
+[Unit]
+Description=Retcom market news sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Documents/Retcom/stock-market
+ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.news run
+Restart=always
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Sample Atom</title>
+<entry><id>urn:uuid:1</id><title type="html">ECB &lt;b&gt;monetary policy decisions&lt;/b&gt;</title>
+<link rel="alternate" href="https://www.ecb.example.org/press/pr/date/2026/html/sample.en.html"/>
+<link rel="enclosure" href="https://www.ecb.example.org/x.pdf"/>
+<updated>2026-12-17T13:15:00Z</updated><summary>Rates unchanged.</summary></entry>
+</feed>

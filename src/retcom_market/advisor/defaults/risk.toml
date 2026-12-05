@@ -1,0 +1,27 @@
+# Risk configuration (approved defaults, 5 Dec 2026). [Strategy] values from
+# knowledge/05-technical-analysis/risk-management-position-sizing.md#4 and
+# knowledge/16-risk-and-portfolio/risk-of-ruin-and-drawdown-control.md#3. Edit freely; every change is logged.
+capital_inr = "500000"
+risk_per_trade_pct = "0.5"
+max_open_risk_pct = "5"
+daily_loss_stop_pct = "2"
+intraday_daily_loss_stop_pct = "1.5"
+weekly_loss_half_size_pct = "4"
+sector_open_risk_pct = "3"
+max_position_pct = "15"
+max_position_small_cap_pct = "5"
+consecutive_losses_cooloff = 5
+vix_half_size_above = "25"
+drawdown_half_size_pct = "10"
+drawdown_quarter_size_pct = "20"
+max_impact_cost_pct = "0.5"
+stop_min_atr = "0.5"
+stop_max_atr = "3"
+phase = "paper"
+
+[min_reward_risk]
+# knowledge/20-recommendation-playbooks/recommendation-framework.md#3
+intraday = "1.5"
+swing = "2"
+long_term = "2.5"
+weekly_expiry = "1.5"

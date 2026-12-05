@@ -2,10 +2,37 @@
 name = "retcom-stock-market"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["yfinance>=0.2"]
+dependencies = [
+    "yfinance>=0.2",
+    # News sync (pinned; see requirements.lock and docs/DECISIONS.md)
+    "httpx==0.29.0",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "sqlalchemy==2.1.9",
+    "psycopg[binary]==3.3.9",
+    "alembic==1.20.1",
+    "defusedxml==0.7.1",
+    "nh3==0.3.8",
+    "rapidfuzz==3.14.7",
+    "icalendar==7.3.2",
+    # Paper trading platform (2026-12-05; see backend/docs/paper-trading)
+    "pyotp==2.12.4",
+    "redis==8.2.0",
+    "websockets==17.4",
+    "numpy==2.5.5",
+    "polars==2.2.0",
+    "pyarrow==26.0.1",
+]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = [
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "types-defusedxml==0.7.0.20260504",
+    "pip-audit",
+]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -14,10 +41,36 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"retcom_market.news" = ["defaults/*.toml", "defaults/*.csv"]
+"retcom_market.advisor" = ["defaults/*.toml"]
+"retcom_market.sim" = ["defaults/*.toml"]
+"retcom_market" = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["db: needs TEST_DATABASE_URL (PostgreSQL)"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+mypy_path = "src"
+packages = ["retcom_market"]
+
+[[tool.mypy.overrides]]
+module = ["yfinance.*"]
+ignore_missing_imports = true

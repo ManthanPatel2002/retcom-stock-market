@@ -1,0 +1,211 @@
+# Hand-maintained calendar events (sources without a machine-readable schedule).
+# US data releases (CPI, jobs, PPI, JOLTS, ECI) come automatically from the BLS ICS file.
+# Times carry an explicit UTC offset. status = "tentative" means the date follows the usual
+# pattern but is not confirmed by an official notice: re-check before relying on it.
+# Values are decimal strings (never floats). Last reviewed: 5 Dec 2026.
+
+# ---------- FOMC (statement 14:00 US Eastern) ----------
+# Source: Fed press release 12 Nov 2026 (revised 2027 schedule; Dec 2027 meeting moved to 16-17 Nov).
+[[events]]
+event_key = "US_FOMC"
+title = "FOMC rate decision (8-9 Dec meeting) + SEP"
+country = "US"
+category = "monetary_policy"
+impact = "high"
+scheduled_at = 2026-12-09T14:00:00-05:00
+unit = "%"
+previous = "4.00"
+note = "previous = upper bound of target range 3.75-4.00%"
+source_url = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+
+[[events]]
+event_key = "US_FOMC"
+title = "FOMC rate decision (26-27 Jan meeting)"
+country = "US"
+category = "monetary_policy"
+impact = "high"
+scheduled_at = 2027-01-27T14:00:00-05:00
+unit = "%"
+source_url = "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm"
+
+[[events]]
+event_key = "US_FOMC"
+title = "FOMC rate decision (16-17 Mar meeting) + SEP"
+country = "US"
+category = "monetary_policy"
+impact = "high"
+scheduled_at = 2027-03-17T14:00:00-04:00
+unit = "%"
+source_url = "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm"
+
+[[events]]
+event_key = "US_FOMC"
+title = "FOMC rate decision (27-28 Apr meeting)"
+country = "US"
+category = "monetary_policy"
+impact = "high"
+scheduled_at = 2027-04-28T14:00:00-04:00
+unit = "%"
+source_url = "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm"
+
+[[events]]
+event_key = "US_FOMC"
+title = "FOMC rate decision (8-9 Jun meeting) + SEP"
+country = "US"
+category = "monetary_policy"
+impact = "high"
+scheduled_at = 2027-06-09T14:00:00-04:00
+unit = "%"
+source_url = "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm"
+
+[[events]]
+event_key = "US_FOMC"
+title = "FOMC rate decision (27-28 Jul meeting)"
+country = "US"
+category = "monetary_policy"
+impact = "high"
+scheduled_at = 2027-07-28T14:00:00-04:00
+unit = "%"
+source_url = "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm"
+
+[[events]]
+event_key = "US_FOMC"
+title = "FOMC rate decision (14-15 Sep meeting) + SEP"
+country = "US"
+category = "monetary_policy"
+impact = "high"
+scheduled_at = 2027-09-15T14:00:00-04:00
+unit = "%"
+source_url = "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm"
+
+[[events]]
+event_key = "US_FOMC_STRATEGY"
+title = "FOMC strategy-only meeting (26-27 Oct) — no policy decision"
+country = "US"
+category = "monetary_policy"
+impact = "low"
+scheduled_at = 2027-10-27T14:00:00-04:00
+source_url = "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm"
+
+[[events]]
+event_key = "US_FOMC"
+title = "FOMC rate decision (16-17 Nov meeting) + SEP"
+country = "US"
+category = "monetary_policy"
+impact = "high"
+scheduled_at = 2027-11-17T14:00:00-05:00
+unit = "%"
+source_url = "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm"
+
+# ---------- RBI MPC (decision ~10:00 IST on the last day) ----------
+# Source: RBI MPC schedule 2026-27 (Annual policy page). FY2027-28 dates not yet published.
+[[events]]
+event_key = "IN_RBI_MPC"
+title = "RBI MPC repo-rate decision (2-4 Dec meeting)"
+country = "IN"
+category = "monetary_policy"
+impact = "high"
+scheduled_at = 2026-12-04T10:00:00+05:30
+status = "released"
+unit = "%"
+actual = "6.00"
+previous = "5.50"
+note = "50 bp hike (knowledge/news/snapshots/2026-12-05.md)"
+source_url = "https://www.rbi.org.in/Scripts/Annualpolicy.aspx"
+
+[[events]]
+event_key = "IN_RBI_MPC"
+title = "RBI MPC repo-rate decision (3-5 Feb meeting)"
+country = "IN"
+category = "monetary_policy"
+impact = "high"
+scheduled_at = 2027-02-05T10:00:00+05:30
+unit = "%"
+previous = "6.00"
+source_url = "https://www.rbi.org.in/Scripts/Annualpolicy.aspx"
+
+# ---------- India data (MoSPI, 16:00 IST for CPI) ----------
+[[events]]
+event_key = "IN_CPI"
+title = "India CPI inflation (Nov)"
+country = "IN"
+category = "inflation"
+impact = "high"
+scheduled_at = 2026-12-14T16:00:00+05:30
+period = "2026-11"
+unit = "% y/y"
+previous = "6.09"
+source_url = "https://www.mospi.gov.in/"
+note = "Date from the MoSPI October CPI press release (next release 14 Dec 2026)"
+
+[[events]]
+event_key = "IN_CPI"
+title = "India CPI inflation (Dec)"
+country = "IN"
+category = "inflation"
+impact = "high"
+scheduled_at = 2027-01-12T16:00:00+05:30
+status = "tentative"
+period = "2026-12"
+unit = "% y/y"
+source_url = "https://www.mospi.gov.in/"
+
+[[events]]
+event_key = "IN_WPI"
+title = "India WPI inflation (Nov)"
+country = "IN"
+category = "inflation"
+impact = "medium"
+scheduled_at = 2026-12-14T12:00:00+05:30
+status = "tentative"
+period = "2026-11"
+unit = "% y/y"
+source_url = "https://eaindustry.nic.in/"
+
+[[events]]
+event_key = "IN_IIP"
+title = "India IIP (Nov)"
+country = "IN"
+category = "growth"
+impact = "medium"
+scheduled_at = 2026-12-28T16:00:00+05:30
+status = "tentative"
+period = "2026-11"
+unit = "% y/y"
+source_url = "https://www.mospi.gov.in/"
+
+[[events]]
+event_key = "IN_GDP"
+title = "India GDP (Q3 FY27)"
+country = "IN"
+category = "growth"
+impact = "high"
+scheduled_at = 2027-02-26T16:00:00+05:30
+status = "tentative"
+period = "2026-Q4"
+unit = "% y/y"
+previous = "7.9"
+source_url = "https://www.mospi.gov.in/"
+
+[[events]]
+event_key = "IN_UNION_BUDGET"
+title = "Union Budget 2027-28"
+country = "IN"
+category = "fiscal_budget"
+impact = "high"
+scheduled_at = 2027-02-01T11:00:00+05:30
+status = "tentative"
+source_url = "https://www.indiabudget.gov.in/"
+note = "1 Feb by convention; confirm when the Budget session is notified"
+
+[[events]]
+event_key = "IN_GST"
+title = "GST collections (Dec)"
+country = "IN"
+category = "fiscal_budget"
+impact = "low"
+scheduled_at = 2027-01-01T16:00:00+05:30
+status = "tentative"
+period = "2026-12"
+unit = "INR cr"
+source_url = "https://www.gst.gov.in/"

@@ -1,0 +1,492 @@
+"""Persistence and the recommendation pipeline (submit = validate -> risk -> confidence -> store).
+
+Regime and event mode are read from this run's stored snapshots (never trusted from agent input).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import secrets
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from retcom_market.advisor import confidence as conf
+from retcom_market.advisor import db
+from retcom_market.advisor import perf as pf
+from retcom_market.advisor.models import AgentReport, RecommendationIn, Timeframe, utc_now
+from retcom_market.advisor.regime import Fit, fit_value
+from retcom_market.advisor.risk import OpenRisk, PortfolioState, RiskConfig, evaluate
+from retcom_market.advisor.rules import Rules
+from retcom_market.advisor.settings import PROJECT_ROOT, get_settings
+
+log = logging.getLogger("retcom.advisor")
+IST = ZoneInfo("Asia/Kolkata")
+OPEN = ("proposed", "open", "partial")
+STRATEGY_STYLE = {
+    "swing_s1_pullback": "mean_reversion_long",
+    "swing_s2_breakout": "long_breakout",
+    "lt_p3_quality": "long_term_add",
+    "intraday_i1_orb": "long_breakout",
+    "opt_bull_debit_spread": "option_buy",
+    "opt_bear_debit_spread": "option_buy",
+}
+
+
+def database_url() -> tuple[str, str]:
+    s = get_settings()
+    for v in (s.advisor_database_url, s.database_url):
+        if v is not None:
+            return v.get_secret_value(), "postgresql"
+    path = s.advisor_data_dir / "advisor-dev.sqlite"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return f"sqlite:///{path}", "sqlite-dev"
+
+
+@contextmanager
+def session_scope(url: str | None = None) -> Iterator[Session]:
+    u = url or database_url()[0]
+    eng = db.make_engine(u)
+    if eng.dialect.name == "sqlite":
+        db.create_all_sqlite(eng)
+    try:
+        with db.make_session_factory(eng)() as s:
+            yield s
+            s.commit()
+    finally:
+        eng.dispose()
+
+
+def new_run(s: Session, run_type: str, now: datetime | None = None) -> str:
+    now = now or utc_now()
+    rid = f"{now:%Y%m%d-%H%M}-{run_type}-{secrets.token_hex(3)}"
+    s.add(db.Run(id=rid, type=run_type, started_at=now))
+    s.flush()
+    return rid
+
+
+def finish_run(s: Session, run_id: str, status: str = "ok", notes: str = "") -> None:
+    r = s.get(db.Run, run_id)
+    if r is None:
+        raise LookupError("unknown run")
+    r.finished_at, r.status, r.notes = utc_now(), status, notes[:2000]
+
+
+def save_snapshot(
+    s: Session,
+    *,
+    kind: str,
+    source: str,
+    as_of: datetime,
+    payload: dict[str, Any],
+    run_id: str | None = None,
+    available_at: datetime | None = None,
+) -> str:
+    blob = json.dumps(payload, sort_keys=True, default=str).encode()
+    digest = hashlib.sha256(blob).hexdigest()
+    # id is per run: identical data fetched by two runs must stay linked to each run
+    sid_hash = hashlib.sha256(f"{run_id or '-'}|{digest}".encode()).hexdigest()
+    sid = f"{kind}-{as_of:%Y%m%d%H%M}-{sid_hash[:10]}"
+    if s.get(db.Snapshot, sid) is None:
+        s.add(
+            db.Snapshot(
+                id=sid,
+                run_id=run_id,
+                kind=kind,
+                source=source,
+                as_of=as_of,
+                available_at=available_at or utc_now(),
+                payload=json.loads(blob),
+                checksum=digest,
+            )
+        )
+        s.flush()
+    return sid
+
+
+def latest_snapshot(s: Session, kind: str, run_id: str | None = None) -> db.Snapshot | None:
+    q = select(db.Snapshot).where(db.Snapshot.kind == kind)
+    if run_id:
+        q = q.where(db.Snapshot.run_id == run_id)
+    return s.scalars(q.order_by(db.Snapshot.created_at.desc()).limit(1)).first()
+
+
+KNOWLEDGE_DIR = PROJECT_ROOT / "knowledge"
+
+
+def check_knowledge(refs: Iterator[str] | tuple[str, ...] | list[str]) -> None:
+    """Every cited knowledge file must exist (no placeholders, no paths outside knowledge/)."""
+    for ref in refs:
+        rel = ref.split("#", 1)[0].removeprefix("stock-market/")
+        path = (PROJECT_ROOT / rel).resolve()
+        if not rel.startswith("knowledge/") or not path.is_relative_to(KNOWLEDGE_DIR):
+            raise LookupError(f"knowledge reference must be a knowledge/ file: {ref}")
+        if not path.is_file():
+            raise LookupError(f"knowledge file not found: {ref}")
+
+
+def save_report(s: Session, rep: AgentReport, now: datetime | None = None) -> int:
+    run = s.get(db.Run, rep.run_id)
+    if run is None:
+        raise LookupError("unknown run")
+    now = now or utc_now()
+    if rep.as_of > now + timedelta(minutes=5):
+        raise LookupError(
+            f"as_of is in the future ({rep.as_of.isoformat()}); use UTC or a +05:30 offset"
+        )
+    check_knowledge(rep.knowledge_used)
+    for sid in {x for v in rep.views for x in v.snapshot_ids}:
+        if s.get(db.Snapshot, sid) is None:
+            raise LookupError(f"unknown snapshot id: {sid}")
+    row = db.AgentReportRow(run_id=rep.run_id, agent=rep.agent, report=rep.model_dump(mode="json"))
+    s.add(row)
+    for v in rep.views:
+        s.add(
+            db.AgentViewRow(
+                run_id=rep.run_id,
+                agent=rep.agent,
+                instrument=v.instrument,
+                bias=v.bias.value,
+                strength=v.strength,
+                horizon=v.horizon.value,
+            )
+        )
+    s.flush()
+    return row.id
+
+
+def _closed_outcomes(s: Session, where: Any = None) -> list[pf.Outcome]:
+    q = (
+        select(db.Recommendation.strategy_id, db.PaperTrade.net_pnl, db.PaperTrade.r_multiple)
+        .join(db.PaperTrade, db.PaperTrade.rec_id == db.Recommendation.id)
+        .where(db.PaperTrade.net_pnl.is_not(None), db.PaperTrade.r_multiple.is_not(None))
+    )
+    if where is not None:
+        q = q.where(where)
+    return [
+        pf.Outcome(sid, pnl, r)
+        for sid, pnl, r in s.execute(q).all()
+        if pnl is not None and r is not None
+    ]
+
+
+def portfolio_state(s: Session, cfg: RiskConfig, now: datetime) -> PortfolioState:
+    outs = list(
+        s.execute(
+            select(db.PaperTrade.exit_at, db.PaperTrade.net_pnl)
+            .where(db.PaperTrade.net_pnl.is_not(None))
+            .order_by(db.PaperTrade.exit_at)
+        ).all()
+    )
+    equity = peak = cfg.capital_inr
+    day = week = Decimal(0)
+    streak = 0
+    today_ist = now.astimezone(IST).date()
+    week_start = today_ist - timedelta(days=today_ist.weekday())
+    for at, pnl in outs:
+        if pnl is None or at is None:
+            continue
+        equity += pnl
+        peak = max(peak, equity)
+        d = at.astimezone(IST).date()
+        if d == today_ist:
+            day += pnl
+        if d >= week_start:
+            week += pnl
+        streak = streak + 1 if pnl < 0 else 0
+    open_rows = s.scalars(select(db.Recommendation).where(db.Recommendation.status.in_(OPEN))).all()
+    opens = tuple(
+        OpenRisk(
+            r.symbol,
+            str(r.record["candidate"]["instrument"].get("sector", "unknown")),
+            r.risk_inr,
+            Timeframe(r.timeframe),
+        )
+        for r in open_rows
+    )
+    vix = None
+    reg = latest_snapshot(s, "regime")
+    if reg and reg.payload.get("vix") not in (None, "n/a"):
+        vix = Decimal(str(reg.payload["vix"]))
+    paused = frozenset(
+        sid
+        for sid in STRATEGY_STYLE
+        if (m := pf.metrics([o for o in _closed_outcomes(s) if o.group == sid][-30:])).n >= 30
+        and m.expectancy_r is not None
+        and m.expectancy_r < 0
+    )
+    return PortfolioState(equity, peak, opens, day, week, streak, vix, "normal", paused)
+
+
+def active_weights(s: Session) -> dict[str, Decimal]:
+    row = s.scalars(select(db.AgentWeights).where(db.AgentWeights.status == "active")).first()
+    return {k: Decimal(v) for k, v in row.weights.items()} if row else {}
+
+
+class SubmitError(ValueError):
+    pass
+
+
+def submit(
+    s: Session, rec: RecommendationIn, cfg: RiskConfig, rules: Rules, now: datetime
+) -> dict[str, Any]:
+    c = rec.candidate
+    run = s.get(db.Run, rec.run_id)
+    if run is None:
+        raise SubmitError("unknown run_id")
+    try:
+        check_knowledge(rec.knowledge_used)
+    except LookupError as exc:
+        raise SubmitError(str(exc)) from exc
+    for sid in c.snapshot_ids:
+        if s.get(db.Snapshot, sid) is None:
+            raise SubmitError(f"unknown snapshot id: {sid}")
+    if c.valid_until <= now:
+        raise SubmitError("valid_until is in the past")
+    if (now - c.as_of) > timedelta(days=4):
+        raise SubmitError("candidate data older than 4 days (stale)")
+    reg = latest_snapshot(s, "regime", rec.run_id) or latest_snapshot(s, "regime")
+    if reg is None:
+        raise SubmitError("no regime snapshot: run `advisor regime` first")
+    news = latest_snapshot(s, "news_check", rec.run_id)
+    if news is None:
+        raise SubmitError("no news check for this run: run `advisor news-check` first")
+    st = portfolio_state(s, cfg, now)
+    mode = str(news.payload.get("event_mode", "normal"))
+    st = PortfolioState(
+        st.equity_inr,
+        st.peak_equity_inr,
+        st.open_positions,
+        st.day_pnl_inr,
+        st.week_pnl_inr,
+        st.consecutive_losses,
+        st.india_vix,
+        mode if mode in ("normal", "caution", "no_new_trades") else "normal",  # type: ignore[arg-type]
+        st.paused_strategies,
+    )
+    decision = evaluate(c, st, cfg, rules, today=now.date())
+    if decision.verdict == "vetoed":
+        s.add(
+            db.Veto(
+                run_id=rec.run_id,
+                symbol=c.instrument.symbol,
+                strategy_id=c.strategy_id,
+                reasons=decision.reasons,
+                candidate=c.model_dump(mode="json"),
+            )
+        )
+        s.flush()
+        return {"accepted": False, "verdict": "vetoed", "reasons": decision.reasons}
+    style = STRATEGY_STYLE.get(c.strategy_id)
+    allowed: dict[str, Fit] = reg.payload.get("allowed_styles", {})
+    fit = allowed.get(style, "no") if style else "no"
+    if fit == "no":
+        s.add(
+            db.Veto(
+                run_id=rec.run_id,
+                symbol=c.instrument.symbol,
+                strategy_id=c.strategy_id,
+                reasons=["REGIME_NOT_ALLOWED"],
+                candidate=c.model_dump(mode="json"),
+            )
+        )
+        s.flush()
+        return {"accepted": False, "verdict": "vetoed", "reasons": ["REGIME_NOT_ALLOWED"]}
+    hist = pf.metrics([o for o in _closed_outcomes(s) if o.group == c.strategy_id])
+    ev_exp, ev_n, ev_src = hist.expectancy_r, hist.n, "paper"
+    bt_row = s.scalars(
+        select(db.StrategyVersion).where(
+            db.StrategyVersion.strategy_id == c.strategy_id, db.StrategyVersion.status == "active"
+        )
+    ).first()
+    bt_oos = (bt_row.metrics or {}).get("out_of_sample", {}) if bt_row else {}
+    oos_n = int(bt_oos.get("n") or 0)
+    oos_exp = (
+        Decimal(str(bt_oos["expectancy_r"])) if bt_oos.get("expectancy_r") is not None else None
+    )
+    if oos_n >= pf.MIN_SAMPLE and oos_exp is not None and oos_exp < 0:
+        s.add(
+            db.Veto(
+                run_id=rec.run_id,
+                symbol=c.instrument.symbol,
+                strategy_id=c.strategy_id,
+                reasons=["STRATEGY_NEGATIVE_BACKTEST"],
+                candidate=c.model_dump(mode="json"),
+            )
+        )
+        s.flush()
+        return {"accepted": False, "verdict": "vetoed", "reasons": ["STRATEGY_NEGATIVE_BACKTEST"]}
+    evidence_status = (
+        "passed_backtest_gates"
+        if bt_row and (bt_row.metrics or {}).get("passed_backtest_gates")
+        else "unproven (backtest sample < 30 or gates not passed)"
+    )
+    if hist.n < pf.MIN_SAMPLE and bt_oos.get("expectancy_r") is not None:
+        # framework #3: evidence = backtest stats from the results registry (out-of-sample part)
+        ev_exp, ev_n, ev_src = (
+            Decimal(str(bt_oos["expectancy_r"])),
+            int(bt_oos["n"]),
+            "backtest_oos",
+        )
+    cf = conf.score(
+        expectancy_r=ev_exp,
+        n_trades=ev_n,
+        regime_fit=fit_value(fit),
+        votes=rec.votes,
+        side=c.side,
+        weights=active_weights(s),
+        impact_cost_pct=c.impact_cost_pct,
+    )
+    if cf.band == "low":
+        s.add(
+            db.Veto(
+                run_id=rec.run_id,
+                symbol=c.instrument.symbol,
+                strategy_id=c.strategy_id,
+                reasons=["CONFIDENCE_LOW_NOT_PUBLISHED"],
+                candidate=c.model_dump(mode="json"),
+            )
+        )
+        s.flush()
+        return {
+            "accepted": False,
+            "verdict": "not_published",
+            "reasons": ["CONFIDENCE_LOW_NOT_PUBLISHED"],
+            "confidence": str(cf.score),
+        }
+    rid = str(uuid.uuid4())
+    record = rec.model_dump(mode="json")
+    record["computed"] = {
+        "quantity": decision.quantity,
+        "lots": decision.lots,
+        "risk_inr": str(decision.risk_inr.quantize(Decimal("0.01"))),
+        "risk_pct": str(decision.risk_pct.quantize(Decimal("0.001"))),
+        "reward_risk": str(decision.reward_risk.quantize(Decimal("0.01"))),
+        "costs_est_inr": str(decision.costs_inr.quantize(Decimal("0.01"))),
+        "risk_reasons": decision.reasons,
+        "verdict": decision.verdict,
+        "confidence": {
+            "score": str(cf.score),
+            "band": cf.band,
+            "parts": cf.parts,
+            "note": "Ranks ideas; NOT a probability of profit.",
+        },
+        "regime_snapshot": reg.id,
+        "news_snapshot": news.id,
+        "event_mode": mode,
+        "evidence": {
+            **hist.as_dict(),
+            "used": ev_src,
+            "status": evidence_status,
+            "n_used": ev_n,
+            "expectancy_r_used": str(ev_exp) if ev_exp is not None else None,
+        },
+    }
+    s.add(
+        db.Recommendation(
+            id=rid,
+            run_id=rec.run_id,
+            created_at=now,
+            strategy_id=c.strategy_id,
+            strategy_version=c.strategy_version,
+            timeframe=c.timeframe.value,
+            exchange=c.instrument.exchange,
+            symbol=c.instrument.symbol,
+            segment=c.instrument.segment.value,
+            side=c.side.value,
+            entry_type=c.entry_type,
+            entry=c.entry,
+            stop_loss=c.stop_loss,
+            targets=[t.model_dump(mode="json") for t in c.targets],
+            valid_until=c.valid_until,
+            quantity=decision.quantity,
+            lots=decision.lots,
+            lot_size=c.instrument.lot_size,
+            risk_inr=decision.risk_inr,
+            risk_pct=decision.risk_pct,
+            reward_risk=decision.reward_risk,
+            costs_est_inr=decision.costs_inr,
+            confidence_score=cf.score,
+            confidence_band=cf.band,
+            status="proposed",
+            phase=cfg.phase,
+            record=record,
+        )
+    )
+    s.flush()  # parent row first: paper_trades and rec_events reference it
+    s.add(db.PaperTrade(rec_id=rid))
+    s.add(
+        db.RecEvent(rec_id=rid, at=now, event="proposed", price=c.entry, quantity=decision.quantity)
+    )
+    s.flush()
+    return {"accepted": True, "id": rid, "verdict": decision.verdict, **record["computed"]}
+
+
+def update_paper(s: Session, bars_for: Any, rules: Rules, now: datetime) -> list[dict[str, str]]:
+    """Re-simulate every not-final recommendation from real bars. ``bars_for(rec) -> list[Bar]``."""
+    from retcom_market.advisor.costs import Segment
+    from retcom_market.advisor.paper import PaperInput, simulate
+
+    changed: list[dict[str, str]] = []
+    rows = s.scalars(select(db.Recommendation).where(db.Recommendation.status.in_(OPEN))).all()
+    for r in rows:
+        bars = bars_for(r)
+        if bars is None:
+            changed.append(
+                {"id": r.id, "symbol": r.symbol, "status": r.status, "note": "no_price_data"}
+            )
+            continue
+        cand = r.record["candidate"]
+        inp = PaperInput(
+            side=r.side,  # type: ignore[arg-type]
+            entry_type=r.entry_type,  # type: ignore[arg-type]
+            entry=r.entry,
+            stop=r.stop_loss,
+            targets=tuple((Decimal(t["price"]), int(t["pct_qty"])) for t in r.targets),
+            quantity=r.quantity,
+            created_at=r.created_at,
+            valid_until=r.valid_until,
+            timeframe=r.timeframe,
+            segment=Segment(r.segment),
+            holding_days_max=int(cand["holding_days_max"]),
+            impact_cost_pct=Decimal(str(cand.get("impact_cost_pct", "0.05"))),
+            invalidation_rule=str(r.record["invalidation"]["rule"]),
+        )
+        res = simulate(inp, bars, rules)
+        pt = s.get(db.PaperTrade, r.id) or db.PaperTrade(rec_id=r.id)
+        pt.entry_at, pt.entry_price, pt.qty_open, pt.qty_closed = (
+            res.entry_at,
+            res.entry_price,
+            res.qty_open,
+            res.qty_closed,
+        )
+        pt.exit_value, pt.exit_at, pt.exit_reason = res.exit_value, res.exit_at, res.exit_reason
+        pt.gross_pnl, pt.charges, pt.net_pnl, pt.r_multiple = (
+            res.gross_pnl,
+            res.charges,
+            res.net_pnl,
+            res.r_multiple,
+        )
+        pt.mae, pt.mfe, pt.last_checked_at = res.mae, res.mfe, now
+        s.merge(pt)
+        known = {
+            (e.event, e.at)
+            for e in s.scalars(select(db.RecEvent).where(db.RecEvent.rec_id == r.id))
+        }
+        for at, ev, px, qty in res.events:
+            if (ev, at) not in known:
+                s.add(db.RecEvent(rec_id=r.id, at=at, event=ev, price=px, quantity=qty))
+        if res.status != r.status:
+            changed.append({"id": r.id, "symbol": r.symbol, "from": r.status, "to": res.status})
+            r.status = res.status
+    s.flush()
+    return changed

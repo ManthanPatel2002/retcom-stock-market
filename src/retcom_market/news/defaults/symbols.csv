@@ -1,0 +1,56 @@
+# Seed name->symbol map: large NSE companies (Nifty 50-style list). [Changes often]
+# Index membership changes twice a year: check against NSE's current constituents list.
+# Aliases are matched case-sensitively on word boundaries; separate them with '|'.
+# Sector keys must match tagging.SECTOR_KEYWORDS. Override with --symbols <csv> / NEWS_SYMBOLS_CSV.
+symbol,exchange,name,aliases,sector
+RELIANCE,NSE,Reliance Industries,Reliance Industries|RIL,oil_gas
+TCS,NSE,Tata Consultancy Services,Tata Consultancy Services|TCS,it
+HDFCBANK,NSE,HDFC Bank,HDFC Bank,banks
+ICICIBANK,NSE,ICICI Bank,ICICI Bank,banks
+INFY,NSE,Infosys,Infosys,it
+BHARTIARTL,NSE,Bharti Airtel,Bharti Airtel|Airtel,telecom
+SBIN,NSE,State Bank of India,State Bank of India|SBI,banks
+ITC,NSE,ITC,ITC,fmcg
+HINDUNILVR,NSE,Hindustan Unilever,Hindustan Unilever|HUL,fmcg
+LT,NSE,Larsen & Toubro,Larsen & Toubro|Larsen and Toubro|L&T,capital_goods
+KOTAKBANK,NSE,Kotak Mahindra Bank,Kotak Mahindra Bank|Kotak Bank,banks
+AXISBANK,NSE,Axis Bank,Axis Bank,banks
+BAJFINANCE,NSE,Bajaj Finance,Bajaj Finance,nbfc
+BAJAJFINSV,NSE,Bajaj Finserv,Bajaj Finserv,nbfc
+HCLTECH,NSE,HCL Technologies,HCL Technologies|HCLTech|HCL Tech,it
+WIPRO,NSE,Wipro,Wipro,it
+TECHM,NSE,Tech Mahindra,Tech Mahindra,it
+MARUTI,NSE,Maruti Suzuki,Maruti Suzuki|Maruti,auto
+M&M,NSE,Mahindra & Mahindra,Mahindra & Mahindra|Mahindra and Mahindra|M&M,auto
+TMPV,NSE,Tata Motors Passenger Vehicles,Tata Motors,auto
+BAJAJ-AUTO,NSE,Bajaj Auto,Bajaj Auto,auto
+EICHERMOT,NSE,Eicher Motors,Eicher Motors|Royal Enfield,auto
+HEROMOTOCO,NSE,Hero MotoCorp,Hero MotoCorp,auto
+SUNPHARMA,NSE,Sun Pharmaceutical Industries,Sun Pharmaceutical|Sun Pharma,pharma
+DRREDDY,NSE,Dr. Reddy's Laboratories,Dr. Reddy's|Dr Reddy's|Dr Reddy’s|Dr. Reddy’s,pharma
+CIPLA,NSE,Cipla,Cipla,pharma
+APOLLOHOSP,NSE,Apollo Hospitals,Apollo Hospitals,healthcare
+MAXHEALTH,NSE,Max Healthcare,Max Healthcare,healthcare
+NTPC,NSE,NTPC,NTPC,power
+POWERGRID,NSE,Power Grid Corporation of India,Power Grid Corporation|Power Grid|POWERGRID,power
+ONGC,NSE,Oil and Natural Gas Corporation,Oil and Natural Gas Corporation|ONGC,oil_gas
+COALINDIA,NSE,Coal India,Coal India,metals_mining
+TATASTEEL,NSE,Tata Steel,Tata Steel,metals_mining
+JSWSTEEL,NSE,JSW Steel,JSW Steel,metals_mining
+HINDALCO,NSE,Hindalco Industries,Hindalco,metals_mining
+ADANIENT,NSE,Adani Enterprises,Adani Enterprises,capital_goods
+ADANIPORTS,NSE,Adani Ports and SEZ,Adani Ports,infrastructure
+ULTRACEMCO,NSE,UltraTech Cement,UltraTech Cement|UltraTech,cement
+GRASIM,NSE,Grasim Industries,Grasim,cement
+ASIANPAINT,NSE,Asian Paints,Asian Paints,chemicals
+TITAN,NSE,Titan Company,Titan Company|Titan,consumer
+NESTLEIND,NSE,Nestle India,Nestle India|Nestlé India,fmcg
+TATACONSUM,NSE,Tata Consumer Products,Tata Consumer,fmcg
+SHRIRAMFIN,NSE,Shriram Finance,Shriram Finance,nbfc
+SBILIFE,NSE,SBI Life Insurance,SBI Life,insurance
+HDFCLIFE,NSE,HDFC Life Insurance,HDFC Life,insurance
+TRENT,NSE,Trent,Trent Ltd|Trent's|Westside,consumer
+BEL,NSE,Bharat Electronics,Bharat Electronics|BEL,defence
+ETERNAL,NSE,Eternal,Eternal Ltd|Zomato|Blinkit,consumer
+JIOFIN,NSE,Jio Financial Services,Jio Financial Services|Jio Financial,nbfc
+INDIGO,NSE,InterGlobe Aviation,InterGlobe Aviation|IndiGo,aviation

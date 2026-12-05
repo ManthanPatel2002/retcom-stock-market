@@ -1,0 +1,441 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pytest
+from sim_helpers import DAY, at, instruments
+
+from retcom_market.sim.account import Entry
+from retcom_market.sim.engine import AccountLimits, Engine, Exits, OrderRequest
+from retcom_market.sim.rules import SimRules
+from retcom_market.sim.settlement import (
+    CAType,
+    CorporateAction,
+    apply_corporate_action,
+    force_close_before_tender,
+    settle_expiry,
+)
+from retcom_market.sim.types import Bar, OrderStatus, OrderType, Product, Side, Validity
+
+D = Decimal
+Feed = Callable[..., None]
+
+
+def req(tok: str = "2885", side: Side = Side.BUY, qty: int = 10, **kw: object) -> OrderRequest:
+    return OrderRequest("A", tok, side, qty, **kw)  # type: ignore[arg-type]
+
+
+def cash(eng: Engine) -> Decimal:
+    return eng.accounts["A"].cash
+
+
+# ----------------------------------------------------------------- validation
+@pytest.mark.parametrize(
+    ("r", "msg"),
+    [
+        (req(qty=0), "quantity"),
+        (req("C25700", qty=10, product=Product.NRML), "lot size"),
+        (req(order_type=OrderType.LIMIT), "limit price"),
+        (req(order_type=OrderType.LIMIT, price=D("1000.03")), "tick"),
+        (req(order_type=OrderType.SL_M), "trigger"),
+        (req(product=Product.NRML), "derivatives only"),
+        (req("C25700", qty=65, product=Product.CNC), "equity delivery"),
+        (req("26000"), "not tradable"),
+        (req("F1", qty=65 * 28), "freeze"),
+        (req(order_type=OrderType.LIMIT, price=D("1500")), "too far"),
+    ],
+)
+def test_rejections(eng: Engine, feed: Feed, r: OrderRequest, msg: str) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    feed("F1", "25750", at(10, 0), "25749", "25751")
+    feed("C25700", "167", at(10, 0), "166.9", "167.1")
+    o = eng.place(r, at(10, 0))
+    assert o.status is OrderStatus.REJECTED and msg in o.reject_reason
+
+
+def test_market_closed_and_amo(eng: Engine, feed: Feed) -> None:
+    o = eng.place(req(), at(8, 0))
+    assert o.status is OrderStatus.REJECTED and "closed" in o.reject_reason
+    amo = eng.place(
+        req(product=Product.CNC, amo=True, order_type=OrderType.LIMIT, price=D("1001")), at(8, 0)
+    )
+    assert amo.status is OrderStatus.AMO
+    feed("2885", "1000", at(9, 15, 1), "999.95", "1000.05")
+    eng.on_time(at(9, 15, 1))
+    assert amo.status is OrderStatus.FILLED and amo.avg_price == D("1000.05")
+
+
+def test_idempotency_key(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    a = eng.place(req(client_key="k1"), at(10, 0))
+    b = eng.place(req(client_key="k1"), at(10, 0))
+    assert a is b and len(eng.accounts["A"].positions) == 1
+
+
+# ----------------------------------------------------------------- CNC
+def test_cnc_buy_sell_cycle_cash_and_holdings(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    start = cash(eng)
+    o = eng.place(req(qty=100, product=Product.CNC), at(10, 0))
+    assert o.status is OrderStatus.FILLED
+    h = eng.accounts["A"].holdings["2885"]
+    assert h.qty == 100 and h.t1_qty == 100
+    fill_value = o.avg_price * 100
+    assert cash(eng) < start - fill_value  # value + charges
+    sell = eng.place(req(side=Side.SELL, qty=150, product=Product.CNC), at(10, 1))
+    assert sell.status is OrderStatus.REJECTED and "holdings" in sell.reject_reason
+    feed("2885", "1000", at(10, 1), "999.95", "1000.05")
+    eng.place(req(side=Side.SELL, qty=100, product=Product.CNC), at(10, 1))
+    assert eng.accounts["A"].holdings["2885"].qty == 0
+    dp = [e for e in eng.accounts["A"].ledger if e.kind is Entry.CHARGES and "dp=" in e.note]
+    assert len(dp) == 1
+
+
+def test_insufficient_funds(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    o = eng.place(req(qty=600, product=Product.CNC), at(10, 0))
+    assert o.status is OrderStatus.REJECTED and "insufficient" in o.reject_reason
+    mis = eng.place(req(qty=600, product=Product.MIS), at(10, 0))  # 20% margin -> fits
+    assert mis.status is OrderStatus.FILLED
+
+
+# ----------------------------------------------------------------- limits, stops, exits
+def test_limit_rests_then_fills_on_trade_through(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    o = eng.place(req(order_type=OrderType.LIMIT, price=D("995")), at(10, 0))
+    assert o.status is OrderStatus.OPEN
+    feed("2885", "995", at(10, 1))
+    assert o.status is OrderStatus.OPEN  # touch is not enough
+    feed("2885", "994.9", at(10, 2))
+    assert o.status is OrderStatus.FILLED and o.avg_price == D(995)
+
+
+def test_ioc_cancels_remainder(eng: Engine) -> None:
+    from retcom_market.sim.types import Level, Quote
+
+    eng.on_quote(Quote("2885", at(10, 0), D(1000), asks=(Level(D("1000.05"), 4),)), at(10, 0))
+    o = eng.place(req(qty=10, validity=Validity.IOC), at(10, 0))
+    assert o.filled_qty == 4 and o.status is OrderStatus.CANCELLED
+
+
+def test_attached_target_and_stop_oco(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    entry = eng.place(req(exits=Exits(target=D("1010"), stop=D("990"))), at(10, 0))
+    assert entry.status is OrderStatus.FILLED
+    kids = [o for o in eng.orders.values() if o.parent_id == entry.id]
+    assert {o.tag for o in kids} == {"TARGET", "STOP"}
+    feed("2885", "1010.5", at(10, 5), "1010.45", "1010.55")
+    target = next(o for o in kids if o.tag == "TARGET")
+    stop = next(o for o in kids if o.tag == "STOP")
+    assert target.status is OrderStatus.FILLED and stop.status is OrderStatus.CANCELLED
+    assert eng.position("A", "2885", Product.MIS).qty == 0  # type: ignore[union-attr]
+
+
+def test_trailing_stop_moves_up_only(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    entry = eng.place(req(exits=Exits(trail=D("10"))), at(10, 0))
+    stop = next(o for o in eng.orders.values() if o.parent_id == entry.id)
+    first = stop.trigger
+    feed("2885", "1020", at(10, 1), "1019.95", "1020.05")
+    assert stop.trigger is not None and first is not None and stop.trigger > first
+    moved = stop.trigger
+    feed("2885", "1015", at(10, 2), "1014.95", "1015.05")
+    assert stop.trigger == moved
+    feed("2885", "1009", at(10, 3), "1008.95", "1009.05")
+    assert stop.status is OrderStatus.FILLED
+
+
+def test_stop_limit_trigger_then_limit(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    o = eng.place(req(order_type=OrderType.SL, trigger=D("1005"), price=D("1006")), at(10, 0))
+    assert o.status is OrderStatus.TRIGGER_PENDING
+    feed("2885", "1005", at(10, 1), "1004.95", "1005.05")
+    assert o.status is OrderStatus.FILLED and o.avg_price <= D(1006)
+
+
+def test_modify_and_cancel(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    o = eng.place(req(order_type=OrderType.LIMIT, price=D("990")), at(10, 0))
+    feed("2885", "1000", at(10, 1), "999.95", "1000.05")
+    eng.modify(o.id, at(10, 1), price=D("1000.05"))
+    assert o.status is OrderStatus.FILLED
+    o2 = eng.place(req(order_type=OrderType.LIMIT, price=D("990")), at(10, 2))
+    eng.cancel(o2.id, at(10, 3))
+    assert o2.status is OrderStatus.CANCELLED
+    with pytest.raises(ValueError):
+        eng.cancel(o2.id, at(10, 3))
+
+
+# ----------------------------------------------------------------- GTT, basket
+def test_gtt_oco(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    eng.place(req(qty=10, product=Product.CNC), at(10, 0))
+    sell = req(side=Side.SELL, qty=10, product=Product.CNC)
+    g = eng.create_gtt(
+        "A",
+        "2885",
+        [(D("1050"), sell), (D("950"), sell)],
+        at(10, 1),
+        at(10, 1) + timedelta(days=365),
+    )
+    feed("2885", "1020", at(10, 2), "1019.95", "1020.05")
+    assert g.status == "ACTIVE"
+    feed("2885", "1050.5", at(10, 3), "1050.45", "1050.55")
+    assert g.status == "TRIGGERED"
+    assert eng.accounts["A"].holdings["2885"].qty == 0
+
+
+def test_comb_basket_all_or_none_and_hedge_benefit(eng: Engine, feed: Feed) -> None:
+    feed("26000", "25700", at(10, 0))
+    feed("C25700", "167", at(10, 0), "166.9", "167.1")
+    feed("C25800", "115", at(10, 0), "114.9", "115.1")
+    legs = [
+        req("C25700", Side.SELL, 65, product=Product.NRML),
+        req("C25800", Side.BUY, 65, product=Product.NRML),
+    ]
+    placed = eng.place_basket(legs, at(10, 0), combined=True)
+    assert all(o.status is OrderStatus.FILLED for o in placed)
+    assert placed[0].side is Side.BUY  # hedge first
+    too_big = [
+        req("C25700", Side.SELL, 65 * 20, product=Product.NRML),
+        req("C25800", Side.BUY, 65, product=Product.NRML),
+    ]
+    rej = eng.place_basket(too_big, at(10, 1), combined=True)
+    assert all(o.status is OrderStatus.REJECTED for o in rej)
+
+
+# ----------------------------------------------------------------- session events
+def test_mis_square_off_and_day_expiry(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    eng.place(req(qty=10), at(10, 0))
+    pending = eng.place(
+        req(qty=5, product=Product.CNC, order_type=OrderType.LIMIT, price=D("950")), at(10, 0)
+    )
+    feed("2885", "1001", at(15, 15), "1000.95", "1001.05")
+    eng.on_time(at(15, 15))
+    assert eng.position("A", "2885", Product.MIS).qty == 0  # type: ignore[union-attr]
+    assert any(o.tag == "AUTO_SQOFF" for o in eng.orders.values())
+    eng.on_time(at(15, 31))
+    assert pending.status is OrderStatus.EXPIRED
+
+
+def test_no_new_mis_after_cutoff(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(15, 11), "999.95", "1000.05")
+    o = eng.place(req(), at(15, 11))
+    assert o.status is OrderStatus.REJECTED and "cut-off" in o.reject_reason
+
+
+def test_force_flat_at_close_without_liquidity(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    eng.place(req(qty=10), at(10, 0))
+    eng.on_time(at(15, 31))  # square-off window missed entirely
+    assert eng.position("A", "2885", Product.MIS).qty == 0  # type: ignore[union-attr]
+
+
+def test_futures_eod_mtm_settles_cash(eng: Engine, feed: Feed) -> None:
+    feed("26000", "25700", at(10, 0))
+    feed("F1", "25750", at(10, 0), "25749.9", "25750.1")
+    o = eng.place(req("F1", qty=65, product=Product.NRML), at(10, 0))
+    before = cash(eng)
+    eng.end_of_day(at(23, 59), {"F1": o.avg_price + D(100)})
+    assert cash(eng) - before == D(100) * 65
+    feed("F1", "25900", at(10, 0, day=date(2026, 12, 9)), "25899.9", "25900.1")
+    eng.start_of_day(at(9, 0, day=date(2026, 12, 9)))
+    eng.close_position("A", "F1", Product.NRML, at(10, 0, day=date(2026, 12, 9)))
+    p = eng.position("A", "F1", Product.NRML)
+    assert p is None or p.qty == 0
+
+
+def test_option_premium_cash_flow(eng: Engine, feed: Feed) -> None:
+    feed("26000", "25700", at(10, 0))
+    feed("C25700", "167", at(10, 0), "166.9", "167.1")
+    start = cash(eng)
+    o = eng.place(req("C25700", qty=65, product=Product.NRML), at(10, 0))
+    paid = start - cash(eng)
+    assert paid > o.avg_price * 65  # premium + charges
+    assert eng.accounts["A"].margin_used == 0
+
+
+def test_daily_loss_kill_switch(eng: Engine, feed: Feed, rules: SimRules) -> None:
+    eng.limits["A"] = AccountLimits(daily_loss_limit=D("1000"))
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    eng.place(req(qty=100), at(10, 0))
+    feed("2885", "980", at(10, 5), "979.95", "980.05")
+    eng.on_time(at(10, 5))
+    assert eng.limits["A"].kill_switch
+    o = eng.place(req(qty=1), at(10, 6))
+    assert o.status is OrderStatus.REJECTED and "kill switch" in o.reject_reason
+
+
+def test_bar_mode_backtest(eng: Engine) -> None:
+    eng.use_quote_staleness = False
+    eng.on_bar(Bar("2885", at(10, 0), D(1000), D(1001), D(999), D(1000)), at(10, 1))
+    o = eng.place(req(order_type=OrderType.LIMIT, price=D("995")), at(10, 1))
+    eng.on_bar(Bar("2885", at(10, 1), D(999), D(1000), D("994"), D(996)), at(10, 2))
+    assert o.status is OrderStatus.FILLED and o.avg_price == D(995)
+
+
+def test_engine_is_deterministic(rules: SimRules) -> None:
+    def run() -> list[tuple[str, str]]:
+        e = Engine(rules)
+        for i in instruments():
+            e.add_instrument(i)
+        e.open_account("A", D("500000"), at(9, 0))
+        from sim_helpers import quote
+
+        e.on_quote(quote("2885", "1000", at(10, 0), "999.95", "1000.05"), at(10, 0))
+        e.place(
+            OrderRequest("A", "2885", Side.BUY, 10, exits=Exits(D("1010"), D("990"))), at(10, 0)
+        )
+        e.on_quote(quote("2885", "989", at(10, 1), "988.95", "989.05"), at(10, 1))
+        return [(ev.kind, str(sorted(ev.data.items()))) for ev in e.drain_events()]
+
+    assert run() == run()
+
+
+# ----------------------------------------------------------------- settlement
+def test_index_option_cash_settlement(eng: Engine, feed: Feed) -> None:
+    feed("26000", "25700", at(10, 0))
+    feed("C25700", "100", at(10, 0), "99.9", "100.1")
+    feed("C25800", "50", at(10, 0), "49.9", "50.1")
+    eng.place(req("C25700", qty=65, product=Product.NRML), at(10, 0))
+    eng.place(req("C25800", qty=65, product=Product.NRML), at(10, 0))
+    before = cash(eng)
+    res = settle_expiry(eng, DAY, at(15, 30), {"NIFTY": D("25760")})
+    assert {r.action for r in res} == {"CASH", "EXPIRED_OTM"}
+    stt = D("60") * 65 * D("0.0015")
+    gained = cash(eng) - before
+    assert gained == D(60) * 65 - stt - D(20) * D("1.18")
+
+
+def test_stock_option_physical_delivery(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1550", at(10, 0, day=date(2026, 12, 29)))
+    feed("RC1500", "50", at(10, 0, day=date(2026, 12, 29)), "49.9", "50.1")
+    eng.place(req("RC1500", qty=500, product=Product.NRML), at(10, 0, day=date(2026, 12, 29)))
+    res = settle_expiry(
+        eng, date(2026, 12, 29), at(15, 30, day=date(2026, 12, 29)), {"RELIANCE": D("1550")}
+    )
+    assert res[0].action == "PHYSICAL_BUY"
+    assert eng.accounts["A"].holdings["2885"].qty == 500
+
+
+def test_short_call_without_shares_is_short_delivery(eng: Engine, feed: Feed) -> None:
+    d = date(2026, 12, 29)
+    feed("2885", "1490", at(10, 0, day=d))
+    feed("RC1500", "10", at(10, 0, day=d), "9.95", "10.05")
+    eng.accounts["A"].deposit(at(9, 0, day=d), D("5000000"))
+    o = eng.place(req("RC1500", Side.SELL, 500, product=Product.NRML), at(10, 0, day=d))
+    assert o.status is OrderStatus.FILLED, o.reject_reason
+    res = settle_expiry(eng, d, at(15, 30, day=d), {"RELIANCE": D("1600")})
+    assert res[0].action == "SHORT_DELIVERY"
+
+
+def test_mcx_option_devolves_into_future(eng: Engine, feed: Feed) -> None:
+    feed("GOLDF", "131000", at(10, 0))
+    feed("GOLDC", "1200", at(10, 0), "1199.5", "1200.5")
+    eng.place(req("GOLDC", qty=1, product=Product.NRML), at(10, 0))
+    res = settle_expiry(eng, DAY, at(23, 55), {"GOLD": D("131000")}, {"GOLDC": "GOLDF"})
+    assert res[0].action == "DEVOLVE"
+    assert eng.position("A", "GOLDF", Product.NRML).qty == 1  # type: ignore[union-attr]
+
+
+def test_mcx_physical_future_closed_before_tender(eng: Engine, feed: Feed) -> None:
+    eng.accounts["A"].deposit(at(9, 0), D("5000000"))
+    feed("GOLDF", "131000", at(10, 0), "130999", "131001")
+    o = eng.place(req("GOLDF", qty=1, product=Product.NRML), at(10, 0))
+    assert o.status is OrderStatus.FILLED, o.reject_reason
+    assert force_close_before_tender(eng, DAY, at(10, 1)) == 0
+    assert force_close_before_tender(eng, date(2027, 2, 3), at(10, 1)) == 1
+
+
+def test_corporate_actions(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+    eng.place(req(qty=10, product=Product.CNC), at(10, 0))
+    h = eng.accounts["A"].holdings["2885"]
+    cost = h.avg_price * h.qty
+    apply_corporate_action(eng, CorporateAction("2885", CAType.SPLIT, DAY, ratio=D(5)), at(18, 0))
+    assert h.qty == 50 and h.avg_price * h.qty == cost
+    apply_corporate_action(eng, CorporateAction("2885", CAType.BONUS, DAY, ratio=D(1)), at(18, 0))
+    assert h.qty == 100
+    before = cash(eng)
+    apply_corporate_action(
+        eng, CorporateAction("2885", CAType.DIVIDEND, DAY, amount=D("2.5")), at(18, 0)
+    )
+    assert cash(eng) - before == D(250)
+    with pytest.raises(ValueError):
+        apply_corporate_action(
+            eng, CorporateAction("2885", CAType.SPLIT, DAY, ratio=D(0)), at(18, 0)
+        )
+
+
+# ----------------------------------------------------------------- snapshot / warm start
+def test_snapshot_restore_continues_identically(rules: SimRules) -> None:
+    import json
+
+    from sim_helpers import quote
+
+    from retcom_market.sim import snapshot
+
+    def fresh() -> Engine:
+        e = Engine(rules)
+        for i in instruments():
+            e.add_instrument(i)
+        return e
+
+    def first_half(e: Engine) -> None:
+        e.open_account("A", D("500000"), at(9, 0))
+        e.on_quote(quote("2885", "1000", at(10, 0), "999.95", "1000.05"), at(10, 0))
+        e.place(
+            OrderRequest("A", "2885", Side.BUY, 10, exits=Exits(D("1010"), D("990"), None)),
+            at(10, 0),
+        )
+        e.place(OrderRequest("A", "2885", Side.BUY, 5, product=Product.CNC), at(10, 0))
+        e.place(
+            OrderRequest(
+                "A",
+                "2885",
+                Side.BUY,
+                3,
+                order_type=OrderType.LIMIT,
+                price=D("995"),
+                client_key="k1",
+            ),
+            at(10, 0),
+        )
+        sell = OrderRequest("A", "2885", Side.SELL, 5, product=Product.CNC)
+        e.create_gtt("A", "2885", [(D("1100"), sell)], at(10, 0), at(10, 0) + timedelta(days=30))
+
+    def second_half(e: Engine) -> list[tuple[str, str]]:
+        e.on_quote(quote("2885", "994", at(10, 5), "993.95", "994.05"), at(10, 5))
+        e.on_quote(quote("2885", "1011", at(10, 6), "1010.95", "1011.05"), at(10, 6))
+        e.place(
+            OrderRequest(
+                "A",
+                "2885",
+                Side.BUY,
+                3,
+                order_type=OrderType.LIMIT,
+                price=D("995"),
+                client_key="k1",
+            ),
+            at(10, 7),
+        )
+        e.on_time(at(15, 20))
+        return [(ev.kind, str(sorted(ev.data.items()))) for ev in e.drain_events()]
+
+    a = fresh()
+    first_half(a)
+    a.drain_events()
+    blob = json.dumps(snapshot.dump(a))
+    b = fresh()
+    snapshot.restore(b, json.loads(blob))
+    b.on_quote(quote("2885", "1000", at(10, 0), "999.95", "1000.05"), at(10, 0))
+    a_ev = second_half(a)
+    b_ev = second_half(b)
+    assert a_ev == b_ev
+    assert a.accounts["A"].cash == b.accounts["A"].cash
+    assert snapshot.dump(a) == snapshot.dump(b)
+    with pytest.raises(ValueError):
+        snapshot.restore(b, json.loads(blob))

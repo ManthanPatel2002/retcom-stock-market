@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule: Retcom advisor expiry (IST)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 20:00:00 Asia/Kolkata
+Persistent=false
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target
