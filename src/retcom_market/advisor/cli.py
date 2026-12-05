@@ -689,6 +689,8 @@ def cmd_backtest(s: Session, a: argparse.Namespace) -> int:
     for setup in ("swing_s1_pullback", "swing_s2_breakout"):
         g = bt.gates([x for x in trades if x.setup == setup])
         out["setups"][setup] = g
+        if a.dry_run:
+            continue
         last = (
             s.scalars(
                 select(db.StrategyVersion.version)
@@ -713,6 +715,7 @@ def cmd_backtest(s: Session, a: argparse.Namespace) -> int:
             )
         )
     s.flush()
+    out["dry_run"] = bool(a.dry_run)
     out["note"] = (
         "Per-signal test, no portfolio limits; survivorship bias: today's seed universe "
         "(knowledge data-inputs-catalogue #4). Treat as a first estimate, not proof."
@@ -809,6 +812,11 @@ def build_parser() -> argparse.ArgumentParser:
     ch.add_argument("--step", type=int, default=5, choices=range(1, 21), metavar="1-20")
     b = sub.add_parser("backtest")
     b.add_argument("--step", type=int, default=5, choices=range(1, 21), metavar="1-20")
+    b.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="report evidence only; do not register or retire strategy versions",
+    )
     im = sub.add_parser("import")
     im.add_argument(
         "--kind", choices=("fii_dii", "participant_oi", "bulk_block", "fundamentals"), required=True
