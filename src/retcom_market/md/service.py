@@ -88,9 +88,12 @@ class MdService:
     feeds: list[FeedClient] = field(default_factory=list)
     plan: Plan | None = None
     ticks_seen: int = 0
+    source: str = "live"  # "live" | "replay" (shown in the UI as a REPLAY chip)
+    last_tick_at: datetime | None = None
 
     async def on_tick(self, t: Tick) -> None:
         self.ticks_seen += 1
+        self.last_tick_at = datetime.now(UTC)
         self.latest[t.token] = t
         if self.tee is not None:
             self.tee.write(t)
@@ -161,6 +164,8 @@ class MdService:
                 "dropped": len(self.plan.dropped) if self.plan else 0,
                 "decode_errors": sum(f.decode_errors for f in self.feeds),
                 "ticks": self.ticks_seen,
+                "source": self.source,
+                "last_tick": self.last_tick_at.isoformat() if self.last_tick_at else "",
                 "updated": now.isoformat(),
             },
         )
@@ -179,9 +184,13 @@ class MdService:
                 await asyncio.wait_for(stop.wait(), timeout=1.0)
 
     async def run_replay(self, ticks: AsyncIterator[Tick]) -> int:
+        self.source = "replay"
         n = 0
         async for t in ticks:
             await self.on_tick(t)
             n += 1
+            if n % 500 == 1:
+                await self.write_status(datetime.now(UTC))
+        await self.write_status(datetime.now(UTC))
         await self.flush_bars(datetime.max.replace(tzinfo=UTC))
         return n

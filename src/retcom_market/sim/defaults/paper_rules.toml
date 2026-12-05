@@ -200,7 +200,14 @@ source = "commodity-derivatives.md"
 # ---------------------------------------------------------------- holidays per exchange group
 # Filled by `md rules holidays import` from official exchange lists; empty = weekends only.
 [holidays]
-EQ = []      # NSE, BSE, NFO, BFO, CDS
+# 2026: dates on which most public copies of NSE/CMTR/71775 (12 Dec 2025) + NSE/CMTR/72260 (15 Jan
+# amendment) agree. [Uncertain] until checked against the circular itself (fetch timed out 2026-12-05);
+# disputed dates (10 Nov Balipratipada, 24 Nov Guru Nanak Jayanti) are NOT listed. 2027: not published yet.
+EQ = [
+  "2026-01-15", "2026-01-26", "2026-03-03", "2026-04-03", "2026-04-14", "2026-05-01",
+  "2026-05-28", "2026-06-26", "2026-09-14", "2026-10-20", "2026-12-25",
+]      # NSE, BSE, NFO, BFO, CDS
+EQ_VERIFIED_YEARS = []   # years whose EQ list was checked against the official circular
 MCX = []     # MCX trading holidays (evening session may differ: mcx_evening_open)
 MCX_EVENING_OPEN = []
 

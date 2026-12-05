@@ -98,6 +98,7 @@ class FillParams(_Strict):
 
 class Holidays(_Strict):
     EQ: tuple[date, ...] = ()
+    EQ_VERIFIED_YEARS: tuple[int, ...] = ()
     MCX: tuple[date, ...] = ()
     MCX_EVENING_OPEN: tuple[date, ...] = ()
 

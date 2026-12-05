@@ -23,6 +23,7 @@ class AdvisorSettings(BaseSettings):
     database_url: SecretStr | None = None
     upstox_access_token: SecretStr | None = None  # read-only market data scope; daily token
     fred_api_key: SecretStr | None = None
+    redis_url: SecretStr | None = None  # optional: live UI events (advisor/notify.py)
     advisor_data_dir: Path = Path("data/advisor")
     advisor_reports_dir: Path = Path("reports")
     advisor_inbox_dir: Path = Path("data/raw/inbox")

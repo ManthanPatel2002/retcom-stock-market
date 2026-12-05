@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from retcom_market.advisor import confidence as conf
-from retcom_market.advisor import db
+from retcom_market.advisor import db, notify
 from retcom_market.advisor import perf as pf
 from retcom_market.advisor.models import AgentReport, RecommendationIn, Timeframe, utc_now
 from retcom_market.advisor.regime import Fit, fit_value
@@ -71,6 +71,10 @@ def new_run(s: Session, run_type: str, now: datetime | None = None) -> str:
     rid = f"{now:%Y%m%d-%H%M}-{run_type}-{secrets.token_hex(3)}"
     s.add(db.Run(id=rid, type=run_type, started_at=now))
     s.flush()
+    notify.publish(
+        notify.AGENT,
+        {"type": "run", "kind": "run_running", "run_id": rid, "text": f"{run_type} run started"},
+    )
     return rid
 
 
@@ -79,6 +83,15 @@ def finish_run(s: Session, run_id: str, status: str = "ok", notes: str = "") -> 
     if r is None:
         raise LookupError("unknown run")
     r.finished_at, r.status, r.notes = utc_now(), status, notes[:2000]
+    notify.publish(
+        notify.AGENT,
+        {
+            "type": "run",
+            "kind": "run_" + status,
+            "run_id": run_id,
+            "text": f"{r.type} run {status}",
+        },
+    )
 
 
 def save_snapshot(
@@ -179,6 +192,11 @@ def _closed_outcomes(s: Session, where: Any = None) -> list[pf.Outcome]:
     ]
 
 
+def closed_outcomes(s: Session, where: Any = None) -> list[pf.Outcome]:
+    """Closed paper outcomes (net P&L, R), grouped by strategy id. Public for the API."""
+    return _closed_outcomes(s, where)
+
+
 def portfolio_state(s: Session, cfg: RiskConfig, now: datetime) -> PortfolioState:
     outs = list(
         s.execute(
@@ -230,6 +248,18 @@ def portfolio_state(s: Session, cfg: RiskConfig, now: datetime) -> PortfolioStat
 def active_weights(s: Session) -> dict[str, Decimal]:
     row = s.scalars(select(db.AgentWeights).where(db.AgentWeights.status == "active")).first()
     return {k: Decimal(v) for k, v in row.weights.items()} if row else {}
+
+
+def _notify_veto(symbol: str, reasons: list[str]) -> None:
+    notify.publish(
+        notify.AGENT,
+        {
+            "type": "veto",
+            "kind": "veto",
+            "symbol": symbol,
+            "text": "Risk guard blocked: " + ", ".join(reasons[:3]),
+        },
+    )
 
 
 class SubmitError(ValueError):
@@ -285,6 +315,7 @@ def submit(
             )
         )
         s.flush()
+        _notify_veto(c.instrument.symbol, decision.reasons)
         return {"accepted": False, "verdict": "vetoed", "reasons": decision.reasons}
     style = STRATEGY_STYLE.get(c.strategy_id)
     allowed: dict[str, Fit] = reg.payload.get("allowed_styles", {})
@@ -300,6 +331,7 @@ def submit(
             )
         )
         s.flush()
+        _notify_veto(c.instrument.symbol, ["REGIME_NOT_ALLOWED"])
         return {"accepted": False, "verdict": "vetoed", "reasons": ["REGIME_NOT_ALLOWED"]}
     hist = pf.metrics([o for o in _closed_outcomes(s) if o.group == c.strategy_id])
     ev_exp, ev_n, ev_src = hist.expectancy_r, hist.n, "paper"
@@ -324,6 +356,7 @@ def submit(
             )
         )
         s.flush()
+        _notify_veto(c.instrument.symbol, ["STRATEGY_NEGATIVE_BACKTEST"])
         return {"accepted": False, "verdict": "vetoed", "reasons": ["STRATEGY_NEGATIVE_BACKTEST"]}
     evidence_status = (
         "passed_backtest_gates"
@@ -357,6 +390,15 @@ def submit(
             )
         )
         s.flush()
+        notify.publish(
+            notify.AGENT,
+            {
+                "type": "veto",
+                "kind": "veto",
+                "symbol": c.instrument.symbol,
+                "text": "Not published: confidence too low",
+            },
+        )
         return {
             "accepted": False,
             "verdict": "not_published",
@@ -428,6 +470,17 @@ def submit(
         db.RecEvent(rec_id=rid, at=now, event="proposed", price=c.entry, quantity=decision.quantity)
     )
     s.flush()
+    notify.publish(
+        notify.RECS,
+        {
+            "type": "rec",
+            "kind": "rec_proposed",
+            "rec_id": rid,
+            "symbol": c.instrument.symbol,
+            "side": c.side.value.upper(),
+            "confidence": str(cf.score),
+        },
+    )
     return {"accepted": True, "id": rid, "verdict": decision.verdict, **record["computed"]}
 
 
