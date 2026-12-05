@@ -39,6 +39,8 @@ P_MARGIN = "/rest/secure/angelbroking/margin/v1/batch"
 P_GREEKS = "/rest/secure/angelbroking/marketData/v1/optionGreek"
 P_NSE_INTRADAY = "/rest/secure/angelbroking/marketData/v1/nseIntraday"
 P_CAUTION = "/rest/secure/angelbroking/securities/v1/cautionaryScrips"
+# Read-only portfolio route (verified from angel-one/smartapi-python _routes["api.holding"], GET).
+P_HOLDING = "/rest/secure/angelbroking/portfolio/v1/getHolding"
 
 TOKEN_ERRORS = {"AG8001", "AG8002", "AG8003", "AB1010", "AB8050", "AB8051"}
 MAX_BODY = 50 * 1024 * 1024  # instrument master is large; API responses are small
@@ -291,6 +293,15 @@ class SmartApiClient:
             raise SmartApiError("bad_response")
         # Keep only non-PII capability fields.
         return {k: data.get(k) for k in ("exchanges", "products") if k in data}
+
+    async def holdings(self) -> list[dict[str, Any]]:
+        """Read-only demat holdings (GET). Raw rows; parse with ``md.holdings.summarize``."""
+        data = await self._call("GET", P_HOLDING, "profile")
+        if data is None:
+            return []
+        if not isinstance(data, list):
+            raise SmartApiError("bad_response")
+        return [x for x in data if isinstance(x, dict)]
 
     # ------------------------------------------------------------------ data
     async def candles(

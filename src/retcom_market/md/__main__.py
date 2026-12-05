@@ -184,6 +184,10 @@ async def cmd_serve(s: MdSettings, a: argparse.Namespace) -> int:
         from retcom_market.md.recorder_task import recorder_loop
 
         tasks.append(asyncio.create_task(recorder_loop(svc, eng, redis, a.record.split(","), stop)))
+    if a.holdings:
+        from retcom_market.md.holdings import holdings_loop
+
+        tasks.append(asyncio.create_task(holdings_loop(c, redis, stop)))
     print("md-service running (Ctrl+C to stop)")
     await stop.wait()
     for f in svc.feeds:
@@ -221,6 +225,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     b.add_argument("--parquet", action="store_true")
     sv = sub.add_parser("serve")
     sv.add_argument("--record", default="", help="underlyings for the F&O recorder")
+    sv.add_argument("--holdings", action="store_true", help="poll read-only demat holdings")
     r = sub.add_parser("replay")
     r.add_argument("file")
     r.add_argument("--speed", type=float, default=0.0)
