@@ -66,6 +66,8 @@
   CLI, migration 0003 md schema with hypertables). 376 tests + 3 Timescale DB tests; ruff + mypy clean.
   Real-order guard test in tests/sim/test_sim_no_real_orders.py.
 
+- 2026-12-05: Read-only holdings poller (`md serve --holdings` → Redis md:holdings, GET portfolio route only) + guard
+  test; `advisor backtest --dry-run`; replay writes feed status every 5 s.
 ## Next
 - Strategy library: `strategies/DATA-AUDIT.md` + `strategies/PLAN.md` written 2026-12-05, WAITING FOR APPROVAL
   (decisions A1–A7 + data decisions in DATA-AUDIT §8). First task after approval: Task 0 (backtest engine = paper Phase 5).
@@ -88,3 +90,4 @@
   (see `knowledge/08-behaviour-and-compliance/sebi-ra-ia-compliance.md`); confirm with counsel.
 - Open knowledge gaps: `knowledge/README.md` → "Still open" and `knowledge/GAP-ANALYSIS.md` section F
   (own Indian backtests, MF selection depth, seasonality, ESG/BRSR, [Uncertain] CAS/tax-section/F&O-dividend facts).
+- Holdings field names [Uncertain] (docs page client-rendered): confirm on the first live poll (`skipped` count).
