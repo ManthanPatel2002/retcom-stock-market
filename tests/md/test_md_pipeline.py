@@ -264,3 +264,33 @@ def test_tee_and_replay_publish(tmp_path: Path) -> None:
     assert bus.tick_from_json(r.kv[bus.qkey("2885")]).seq == 129
     assert [b.ts for b in bars] == [T0, T0 + timedelta(minutes=1), T0 + timedelta(minutes=2)]
     assert len(r.streams[bus.BARS]) == 3
+
+
+def test_replay_writes_status_by_time(tmp_path: Path, monkeypatch: Any) -> None:
+    """At real-time speed the status must refresh every few seconds, not only every 500 ticks."""
+    from retcom_market.md import service as svc_mod
+
+    tee = TickTee(tmp_path)
+    for i in range(10):
+        tee.write(tick("2885", i, "1000", i * 10))
+    tee.close()
+    clock = iter(T0 + timedelta(seconds=6 * i) for i in range(100))
+
+    class FakeDT(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:  # type: ignore[override]
+            return next(clock)
+
+    monkeypatch.setattr(svc_mod, "datetime", FakeDT)
+    r = FakeRedis()
+    svc = MdService(redis=r)
+    writes: list[datetime] = []
+    orig = svc.write_status
+
+    async def spy(now: datetime) -> None:
+        writes.append(now)
+        await orig(now)
+
+    monkeypatch.setattr(svc, "write_status", spy)
+    asyncio.run(svc.run_replay(replay_file(tmp_path / "ticks-20261208.jsonl.gz")))
+    assert len(writes) >= 10  # one per tick (6 s apart) + the final write

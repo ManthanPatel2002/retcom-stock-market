@@ -186,11 +186,15 @@ class MdService:
     async def run_replay(self, ticks: AsyncIterator[Tick]) -> int:
         self.source = "replay"
         n = 0
+        last_status: datetime | None = None
         async for t in ticks:
             await self.on_tick(t)
             n += 1
-            if n % 500 == 1:
-                await self.write_status(datetime.now(UTC))
+            now = datetime.now(UTC)
+            # Time-based too: at real-time speed 500 ticks can take minutes (feed would look down).
+            if n % 500 == 1 or last_status is None or (now - last_status).total_seconds() >= 5:
+                await self.write_status(now)
+                last_status = now
         await self.write_status(datetime.now(UTC))
         await self.flush_bars(datetime.max.replace(tzinfo=UTC))
         return n
