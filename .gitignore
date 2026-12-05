@@ -10,3 +10,6 @@ __pycache__/
 data/raw/*
 !data/raw/.gitkeep
 .claude/settings.local.json
+# Advisor runtime (local only)
+data/advisor/
+reports/

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>Sample Markets</title>
+<item><title>Infosys bags $500 million deal from European bank; shares rise 3%</title>
+<description>The IT services major said the multi-year contract covers cloud work.</description>
+<link>https://news.example.com/markets/stocks/infosys-deal/articleshow/1.cms?utm_source=rss&amp;utm_medium=feed&amp;id=7</link>
+<guid>https://news.example.com/markets/stocks/infosys-deal/articleshow/1.cms</guid>
+<enclosure type="image/jpeg" url="https://img.example.com/1.jpg" length="0"/>
+<pubDate>Fri, 04 Dec 2026 21:29:42 +0530</pubDate></item>
+<item><title>Crude oil prices jump as OPEC+ extends output cuts</title>
+<description>Brent rose above $90 a barrel.</description>
+<link>https://news.example.com/markets/commodities/crude/articleshow/2.cms</link>
+<category>Gold &amp; Silver</category>
+<pubDate>Fri, 04 Dec 2026 20:00:00 +0530</pubDate></item>
+<item><title>Sensex, Nifty end flat ahead of US data</title>
+<description>Benchmarks ended little changed.</description>
+<link>https://news.example.com/markets/3.cms</link>
+<pubDate>Fri, 04 Dec 2026 16:00:00 +0530</pubDate></item>
+</channel></rss>

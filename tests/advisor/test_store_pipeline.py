@@ -1,0 +1,237 @@
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+
+from retcom_market.advisor import db, report, store
+from retcom_market.advisor.indicators import Bar
+from retcom_market.advisor.models import AgentReport, RecommendationIn
+from retcom_market.advisor.risk import load_risk_config
+from retcom_market.advisor.rules import default_rules
+
+D = Decimal
+NOW = datetime(2026, 12, 7, 14, 0, tzinfo=UTC)
+CFG = load_risk_config()
+R = default_rules()
+
+
+@pytest.fixture
+def s(tmp_path):
+    with store.session_scope(f"sqlite:///{tmp_path / 't.db'}") as sess:
+        yield sess
+
+
+def setup_run(s, styles=None):
+    rid = store.new_run(s, "eod", NOW)
+    allowed = styles or {"long_breakout": "full", "mean_reversion_long": "full"}
+    reg = store.save_snapshot(
+        s,
+        kind="regime",
+        source="t",
+        as_of=NOW,
+        run_id=rid,
+        payload={"trend": "up", "vix": "13", "allowed_styles": allowed},
+    )
+    store.save_snapshot(
+        s, kind="news_check", source="t", as_of=NOW, run_id=rid, payload={"event_mode": "normal"}
+    )
+    bars = store.save_snapshot(
+        s, kind="universe_bars", source="t", as_of=NOW, run_id=rid, payload={"x": 1}
+    )
+    return rid, reg, bars
+
+
+def rec(rid, sid, votes=None, **over):
+    c = {
+        "strategy_id": "swing_s2_breakout",
+        "timeframe": "swing",
+        "instrument": {"exchange": "NSE", "symbol": "ABC", "segment": "delivery", "sector": "it"},
+        "side": "buy",
+        "entry_type": "stop",
+        "entry": "480",
+        "stop_loss": "461.10",
+        "targets": [{"price": "518", "pct_qty": 50}, {"price": "537", "pct_qty": 50}],
+        "valid_until": (NOW + timedelta(days=3)).isoformat(),
+        "atr": "12",
+        "holding_days_max": 20,
+        "snapshot_ids": [sid],
+        "as_of": NOW.isoformat(),
+        "impact_cost_pct": "0.01",
+    }
+    c.update(over)
+    return RecommendationIn.model_validate(
+        {
+            "run_id": rid,
+            "candidate": c,
+            "reasons": {"technical": ["52-week-high breakout on 2x volume"]},
+            "knowledge_used": [
+                "knowledge/20-recommendation-playbooks/swing-positional-playbook.md#3"
+            ],
+            "invalidation": {"text": "Daily close back below 461", "rule": "CLOSE_BELOW(461)"},
+            "votes": votes or [{"agent": "technical-analyst", "bias": "bull", "strength": "0.9"}],
+            "regime": {"trend": "up"},
+            "news_check": "no high-impact events in window",
+        }
+    )
+
+
+def test_submit_accepts_and_computes_size_confidence(s):
+    rid, _, sid = setup_run(s)
+    out = store.submit(s, rec(rid, sid), CFG, R, NOW)
+    assert out["accepted"] and out["quantity"] > 0
+    assert out["confidence"]["band"] == "medium"  # no backtest evidence yet -> capped
+    row = s.get(db.Recommendation, out["id"])
+    assert row.status == "proposed" and row.phase == "paper"
+    md = report.render(s, rid)
+    assert "BUY ABC" in md and "Paper trading only" in md and "CLOSE_BELOW(461)" in md
+
+
+def test_submit_rejects_unknown_snapshot_and_missing_news(s):
+    rid, _, _ = setup_run(s)
+    with pytest.raises(store.SubmitError, match="unknown snapshot"):
+        store.submit(s, rec(rid, "nope"), CFG, R, NOW)
+    rid2 = store.new_run(s, "eod", NOW)
+    other_sid = setup_run(s)[2]
+    with pytest.raises(store.SubmitError, match="no news check"):
+        store.submit(s, rec(rid2, other_sid), CFG, R, NOW)
+
+
+def test_no_evidence_and_split_agents_is_low_confidence_not_published(s):
+    rid, _, sid = setup_run(s)
+    votes = [
+        {"agent": "technical-analyst", "bias": "bull", "strength": "0.9"},
+        {"agent": "money-flows", "bias": "bear", "strength": "0.6"},
+    ]
+    out = store.submit(s, rec(rid, sid, votes=votes, impact_cost_pct="0.3"), CFG, R, NOW)
+    assert out["verdict"] == "not_published"
+
+
+def test_backtest_evidence_lifts_confidence(s):
+    rid, _, sid = setup_run(s)
+    s.add(
+        db.StrategyVersion(
+            strategy_id="swing_s2_breakout",
+            version=1,
+            status="active",
+            params={},
+            metrics={"out_of_sample": {"expectancy_r": "0.3", "n": 120}},
+        )
+    )
+    s.flush()
+    out = store.submit(s, rec(rid, sid), CFG, R, NOW)
+    assert out["confidence"]["band"] == "high" and out["evidence"]["used"] == "backtest_oos"
+
+
+def test_negative_backtest_with_enough_trades_is_vetoed(s):
+    rid, _, sid = setup_run(s)
+    s.add(
+        db.StrategyVersion(
+            strategy_id="swing_s2_breakout",
+            version=1,
+            status="active",
+            params={},
+            metrics={"out_of_sample": {"expectancy_r": "-0.2", "n": 40}},
+        )
+    )
+    s.flush()
+    out = store.submit(s, rec(rid, sid), CFG, R, NOW)
+    assert out["reasons"] == ["STRATEGY_NEGATIVE_BACKTEST"]
+
+
+def test_regime_and_risk_vetoes_are_logged_not_published(s):
+    rid, _, sid = setup_run(s, styles={"long_breakout": "no"})
+    out = store.submit(s, rec(rid, sid), CFG, R, NOW)
+    assert not out["accepted"] and out["reasons"] == ["REGIME_NOT_ALLOWED"]
+    rid2, _, sid2 = setup_run(s)
+    bad = store.submit(s, rec(rid2, sid2, targets=[{"price": "490", "pct_qty": 100}]), CFG, R, NOW)
+    assert "REWARD_RISK_BELOW_MIN" in bad["reasons"]
+    assert len(s.query(db.Veto).all()) == 2
+
+
+def test_agent_report_requires_known_snapshots(s):
+    rid, _, sid = setup_run(s)
+    rep = AgentReport.model_validate(
+        {
+            "agent": "global-markets",
+            "run_id": rid,
+            "as_of": NOW,
+            "knowledge_used": ["knowledge/README.md"],
+            "views": [
+                {
+                    "instrument": "NIFTY",
+                    "bias": "bull",
+                    "strength": "0.5",
+                    "horizon": "intraday",
+                    "snapshot_ids": [sid],
+                }
+            ],
+        }
+    )
+    assert store.save_report(s, rep, NOW) > 0
+    bad = rep.model_copy(
+        update={"views": (rep.views[0].model_copy(update={"snapshot_ids": ("x",)}),)}
+    )
+    with pytest.raises(LookupError):
+        store.save_report(s, bad, NOW)
+
+
+@pytest.mark.parametrize(
+    "update,match",
+    [
+        ({"knowledge_used": ("k",)}, "must be a knowledge/ file"),
+        ({"knowledge_used": ("knowledge/../pyproject.toml",)}, "must be a knowledge/ file"),
+        ({"knowledge_used": ("knowledge/no-such-file.md",)}, "not found"),
+        ({"as_of": NOW + timedelta(hours=5)}, "future"),
+    ],
+)
+def test_agent_report_rejects_placeholders_and_future_time(s, update, match):
+    rid, _, _ = setup_run(s)
+    rep = AgentReport.model_validate(
+        {
+            "agent": "news-events",
+            "run_id": rid,
+            "as_of": NOW,
+            "knowledge_used": ["knowledge/README.md"],
+        }
+    )
+    with pytest.raises(LookupError, match=match):
+        store.save_report(s, rep.model_copy(update=update), NOW)
+
+
+def test_paper_update_closes_trade_and_state_reflects_pnl(s):
+    rid, _, sid = setup_run(s)
+    out = store.submit(s, rec(rid, sid), CFG, R, NOW)
+    t = NOW + timedelta(hours=20)
+    bars = [
+        Bar(t, D(479), D(482), D(478), D(481), 1000),
+        Bar(t + timedelta(days=1), D(481), D(540), D(480), D(538), 1000),
+    ]
+    changes = store.update_paper(s, lambda r: bars, R, NOW + timedelta(days=2))
+    assert changes[0]["to"] == "closed"
+    pt = s.get(db.PaperTrade, out["id"])
+    assert pt.net_pnl is not None and pt.net_pnl > 0 and pt.r_multiple > 0
+    st = store.portfolio_state(s, CFG, NOW + timedelta(days=2))
+    assert st.equity_inr == CFG.capital_inr + pt.net_pnl and st.open_positions == ()
+    events = [
+        e.event for e in s.query(db.RecEvent).filter_by(rec_id=out["id"]).order_by(db.RecEvent.id)
+    ]
+    assert events == ["proposed", "entry", "target", "target"]
+    store.update_paper(s, lambda r: bars, R, NOW + timedelta(days=3))  # idempotent: closed stays
+    assert len(s.query(db.RecEvent).filter_by(rec_id=out["id"]).all()) == 4
+
+
+def test_decimal_roundtrip_exact_on_sqlite(s):
+    rid, _, _ = setup_run(s)
+    s.add(
+        db.AgentViewRow(
+            run_id=rid,
+            agent="x-y",
+            instrument="I",
+            bias="bull",
+            strength=D("0.123456789012345678"),
+            horizon="swing",
+        )
+    )
+    s.flush()
+    v = s.query(db.AgentViewRow).one()
+    assert v.strength == D("0.123456789012345678")

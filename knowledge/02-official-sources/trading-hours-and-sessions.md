@@ -7,6 +7,13 @@ All times are **IST (UTC+5:30)** — store in UTC in code, convert at display.
 Holidays are published yearly by each exchange. **[Changes often]** — check the NSE
 market-timings page.
 
+**[Uncertain]** NSE equity + F&O holidays 2026 (circular NSE/CMTR/71775 of 12 Dec 2025 and amendment
+NSE/CMTR/72260 of 12 Jan 2026, as quoted by several public copies; the circular itself was not read):
+15 Jan (Maharashtra municipal elections), 26 Jan, 3 Mar (Holi), 3 Apr (Good Friday), 14 Apr, 1 May, 28 May (Bakri Id),
+26 Jun (Muharram), 14 Sep (Ganesh Chaturthi), 20 Oct (Dussehra), 25 Dec. Disputed between copies: 10 Nov (Diwali
+Balipratipada) and 24 Nov (Guru Nanak Jayanti); Diwali Laxmi Pujan (8 Nov) is a Sunday with Muhurat trading.
+The 2027 list was not published as of 5 Dec 2026. Code: `sim/defaults/paper_rules.toml` `[holidays]`.
+
 ## Detailed explanation
 
 ### Equity cash segment (NSE; BSE similar)
@@ -67,7 +74,7 @@ close must know which rule produced it.
 IST = ZoneInfo("Asia/Kolkata")
 now_ist = now_utc.astimezone(IST)
 is_trading_day = now_ist.weekday() < 5 and now_ist.date() not in holidays
-is_open = is_trading_day and time(9,15) <= now_ist.time() < time(15,30)
+is_open = is_trading_day and time(9, 15) <= now_ist.time() < time(15, 30)
 ```
 
 ## How to use it in trading/investing

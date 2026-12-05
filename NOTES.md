@@ -42,13 +42,52 @@
   Securities Markets Code status, intermediaries, shareholder rights/IEPF, Coppock Curve. 189 .md files, 0 broken links.
 - 2026-12-05: Part 9 (PLAN 106–108): open items closed (algo 10 OPS rule, US tariffs, QIP/preferential pricing,
   Essar Steel IBC case). Remaining [Uncertain] items listed in GAP-ANALYSIS section F.
+- 2026-12-05: News sync built (PLAN.md, approved): `src/retcom_market/news/` — 20 live sources (RBI×2, SEBI, Fed, BLS×4,
+  BEA, ECB, EIA, ET×3, Mint×2, BusinessLine×2, CNBC×2), calendar (BLS ICS + calendar.toml + BLS API actuals), tagging,
+  dedup, Postgres schema `news` (migration 0001), scheduler 08:00–17:00 IST + overnight, query API + CLI, systemd unit.
+  184 tests incl. 14 DB tests (need TEST_DATABASE_URL), ruff + mypy strict clean. Live run: all 20 sources OK, US NFP actual auto-filled.
+- 2026-12-05: Financial Advisor system built (ARCHITECTURE.md, PLAN.md approved, all 7 defaults; how-to:
+  docs/ADVISOR-HOW-TO.md). Workspace `.claude/`: 10 agents, 11 skills, 6 /advisor-* commands, guard hook (blocks
+  order calls everywhere; specialists: read-only, single advisor/news CLI call, fail-closed, 11 regression tests).
+  `src/retcom_market/advisor/`: rules (dated charges, lots, expiry, repo), costs, indicators, regime, scanners (S1/S2
+  swing, long-term P3), options analytics, fundamentals scorecard, risk engine (veto), confidence, paper simulator,
+  perf + agent scores, walk-forward backtest (`advisor backtest`), change log + rollback, schema `advisor`
+  (migration 0002; SQLite dev fallback), report, CLI `bin/advisor`. systemd timers in `deploy/` (not installed).
+  Paths/.env anchored to stock-market/ (runs from workspace root). 284 tests, ruff + mypy strict clean, pip-audit clean.
+  NSE: ToU forbids automated collection; 23 NSE RSS feeds added disabled + `news probe`; NSE reports via manual import.
+  Dry run 5 Dec (Fri close data): premarket $0.57, intraday $0.29, EOD $0.66 — all "no recommendation" (honest:
+  0 swing setups, no fundamentals/flows imported, caution mode for FOMC 10 Dec). Reports in reports/2026-12-05/.
+  Backtest (seed 51 names, ~1y): S1 pullback OOS 16 trades exp −0.53R, S2 breakout 1 trade → both unproven.
+- 2026-12-05: Paper trading (backend/docs/paper-trading/PLAN.md): Phase 0 infra (TimescaleDB, Redis),
+  `retcom_market.sim` core (rules TOML, charges, fills, margin, pricing, account ledger, engine with
+  exits/GTT/baskets/AMO/RMS, settlement + corporate actions, payoff) and Phase 1 `retcom_market.md`
+  (SmartAPI REST client, Redis/memory rate limiter, master parser, WS 2.0 decoder + reconnecting feed,
+  priority subscription planner, 1m candles, backfill + Parquet, F&O recorder, Redis bus, tick tee/replay,
+  CLI, migration 0003 md schema with hypertables). 376 tests + 3 Timescale DB tests; ruff + mypy clean.
+  Real-order guard test in tests/sim/test_sim_no_real_orders.py.
+
+- 2026-12-05: Read-only holdings poller (`md serve --holdings` → Redis md:holdings, GET portfolio route only) + guard
+  test; `advisor backtest --dry-run`; replay writes feed status every 5 s.
 ## Next
+- Strategy library: `strategies/DATA-AUDIT.md` + `strategies/PLAN.md` written 2026-12-05, WAITING FOR APPROVAL
+  (decisions A1–A7 + data decisions in DATA-AUDIT §8). First task after approval: Task 0 (backtest engine = paper Phase 5).
+- Paper trading next: Phase 2 backend (paper schema + engine service), then Phases 3–6 + dry run.
+  Needs from you: stock-market/.env with ANGEL_API_KEY, ANGEL_CLIENT_CODE, ANGEL_PIN, ANGEL_TOTP_SECRET,
+  ANGEL_CLIENT_PUBLIC_IP, DATABASE_URL, REDIS_URL; then `alembic upgrade head` and
+  `python -m retcom_market.md check` (live [Verify] items). Gaps: PLAN.md 'Status notes'.
+- Advisor: (1) `.env`: DATABASE_URL (+ `alembic upgrade head`), UPSTOX_ACCESS_TOKEN (intraday/options; daily token).
+  (2) Fill NSE holiday list in `advisor/defaults/rules.toml`. (3) Load Nifty 200 CSV (universe is the 51-name seed).
+  (4) Install timers (how-to §1.3). (5) Evening manual imports (FII/DII, participant OI, deals, fundamentals).
+  (6) S1 pullback is negative OOS: review rules via `change propose` + backtest before relying on it.
+  (7) Not built yet: 60 s intraday watcher service (paper exits are checked at each scheduled run), SubagentStop
+  validation hook (CLI validates reports instead), `perf --by style`, snapshot ids on perf output, intraday I1–I5
+  scanner (needs broker bars). Calendar: US CPI (Dec) date missing from `news/defaults/calendar.toml`.
+- News sync: create `.env` with DATABASE_URL, `alembic upgrade head`, install `deploy/retcom-news.service` (not done:
+  needs your DB credentials). Monthly: review `news/defaults/calendar.toml` (tentative dates, FY28 RBI MPC dates,
+  next Union Budget). Load full NSE symbol list into a CSV for wider symbol tagging. NSE/BSE announcements stay off until
+  an allowed access method exists. Calibrate impact rules on stored data (playbook §2/§7).
 - (Public launch only — personal use for now) Decide legal model before public suggestions: RA registration / partner RA / education-only
   (see `knowledge/08-behaviour-and-compliance/sebi-ra-ia-compliance.md`); confirm with counsel.
-- Implement rules table per `knowledge/02-official-sources/rules-data-spec.md` (Decimal, effective dates, Pydantic).
-- Historical OHLC fetch, indicators (SMA/EMA/RSI) per formulas in `knowledge/05-technical-analysis/`,
-  then backtest harness per `evidence-and-backtesting.md`.
 - Open knowledge gaps: `knowledge/README.md` → "Still open" and `knowledge/GAP-ANALYSIS.md` section F
   (own Indian backtests, MF selection depth, seasonality, ESG/BRSR, [Uncertain] CAS/tax-section/F&O-dividend facts).
-- Engine build order: data ingestion per `knowledge/20-recommendation-playbooks/data-inputs-catalogue.md`,
-  then framework + regime classifier (`recommendation-framework.md`).
+- Holdings field names [Uncertain] (docs page client-rendered): confirm on the first live poll (`skipped` count).

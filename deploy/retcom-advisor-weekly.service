@@ -1,0 +1,9 @@
+[Unit]
+Description=Retcom Financial Advisor (weekly run, paper trading only)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/Documents/Retcom/stock-market/deploy/advisor-run.sh weekly
+TimeoutStartSec=30min
+NoNewPrivileges=true

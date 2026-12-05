@@ -1,0 +1,105 @@
+# Dated rules table (knowledge/02-official-sources/rules-data-spec.md). [Changes often]: re-check monthly.
+# Every value carries the knowledge file it came from. Money/rates are strings -> Decimal.
+# Add a NEW row with a later effective_from instead of editing an old one (point-in-time backtests).
+
+[[charges]]
+# Pre-April-2026 row. Equity delivery/intraday rates are unchanged across both rows (taxes-and-costs.md:
+# only F&O STT changed on 1 Apr 2026; stamp uniform since Jul 2020). F&O values are the "was" rates,
+# [Uncertain] exact older effective dates are not in the knowledge base: use for equity backtests only.
+effective_from = "2020-07-01"
+source = "knowledge/01-history-and-basics/taxes-and-costs.md#statutory-charges (previous F&O STT)"
+stt_delivery_buy = "0.001"
+stt_delivery_sell = "0.001"
+stt_intraday_sell = "0.00025"
+stt_futures_sell = "0.0002"
+stt_options_sell_premium = "0.001"
+stamp_delivery_buy = "0.00015"
+stamp_intraday_buy = "0.00003"
+stamp_futures_buy = "0.00002"
+stamp_options_buy = "0.00003"
+exch_equity = "0.0000297"
+exch_futures = "0.0000173"
+exch_options_premium = "0.00035"
+sebi_per_crore = "10"
+gst = "0.18"
+
+[[charges]]
+effective_from = "2026-04-01"
+source = "knowledge/01-history-and-basics/taxes-and-costs.md#statutory-charges"
+stt_delivery_buy = "0.001"
+stt_delivery_sell = "0.001"
+stt_intraday_sell = "0.00025"
+stt_futures_sell = "0.0005"
+stt_options_sell_premium = "0.0015"
+stamp_delivery_buy = "0.00015"
+stamp_intraday_buy = "0.00003"
+stamp_futures_buy = "0.00002"
+stamp_options_buy = "0.00003"
+exch_equity = "0.0000297"     # [Uncertain] NSE revises; contract note is the truth
+exch_futures = "0.0000173"    # [Uncertain] range 0.0017-0.002%
+exch_options_premium = "0.00035"
+sebi_per_crore = "10"
+gst = "0.18"
+
+[[brokers]]
+key = "upstox"
+effective_from = "2020-01-01"   # today's (conservative) fees applied to history in backtests
+source = "knowledge/brokers/revenue-models.md (Upstox column, [sources conflict] -> conservative)"
+delivery_flat = "20"
+delivery_pct = "0.025"
+intraday_flat = "20"
+intraday_pct = "0.001"
+fno_flat = "20"
+dp_per_sell_scrip = "20"      # + GST
+verify = true
+
+[[lots]]
+symbol = "NIFTY"
+lot = 65
+effective_from = "2025-12-30"
+source = "knowledge/02-official-sources/fo-rules.md#lot-sizes ([Uncertain] effective date)"
+
+[[lots]]
+symbol = "BANKNIFTY"
+lot = 30
+effective_from = "2025-12-30"
+source = "knowledge/02-official-sources/fo-rules.md#lot-sizes"
+
+[[lots]]
+symbol = "FINNIFTY"
+lot = 60
+effective_from = "2025-12-30"
+source = "knowledge/02-official-sources/fo-rules.md#lot-sizes"
+
+[[expiry]]
+exchange = "NSE"
+weekly_underlying = "NIFTY"
+weekday = 1                   # Tuesday (Mon=0); holiday -> previous trading day
+effective_from = "2025-09-01"
+source = "knowledge/02-official-sources/fo-rules.md (NSE Tuesday, BSE Thursday)"
+
+[[expiry]]
+exchange = "BSE"
+weekly_underlying = "SENSEX"
+weekday = 3
+effective_from = "2025-09-01"
+source = "knowledge/02-official-sources/fo-rules.md"
+
+[sessions]
+source = "knowledge/02-official-sources/trading-hours-and-sessions.md; intraday-playbook.md"
+open = "09:15"
+close = "15:30"
+intraday_no_new_after = "14:45"
+intraday_flat_by = "15:15"
+
+[holidays]
+# NSE trading holidays (exchange-communication-holidays). NOT YET FILLED: knowledge base has no 2026/27 list.
+# Until filled, a weekday with no broker candles is treated as a holiday and the runner logs a warning.
+dates = []
+
+# RBI repo changes for the macro regime (hike in last 6 months -> tightening). Add each MPC decision.
+[[repo_changes]]
+date = "2026-12-04"
+repo_pct = "6.00"
+change_bp = 50
+source = "knowledge/news/snapshots/2026-12-05.md; knowledge/02-official-sources/rbi-and-macro.md"

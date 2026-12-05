@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule: Retcom advisor intraday (IST)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 09:35:00 Asia/Kolkata
+OnCalendar=Mon..Fri *-*-* 10..14:05,35:00 Asia/Kolkata
+Persistent=false
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target

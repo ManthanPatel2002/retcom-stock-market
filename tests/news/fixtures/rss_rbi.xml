@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0"><channel><title>RBI Press Releases</title>
+<item><title>Monetary Policy Statement, 2026-27 Resolution of the Monetary Policy Committee (MPC) December 2-4, 2026</title>
+<description><![CDATA[<table width="100%" border="0"><tr><td><p>The MPC decided to increase the policy repo rate by 50 basis points to 6.00 per cent.</p><script>alert(1)</script></td></tr></table>]]></description>
+<link>https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=90001</link>
+<pubDate>Fri, 04 Dec 2026 10:00:00</pubDate></item>
+<item><title>RBI invites comments on draft directions for payment aggregators</title>
+<description>&lt;p&gt;Draft &amp;amp; framework placed on the website.&lt;/p&gt;</description>
+<link>https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=90002</link>
+<pubDate>Fri, 04 Dec 2026 17:30:00</pubDate></item>
+<item><title></title><link>https://www.rbi.org.in/x</link><pubDate>Fri, 04 Dec 2026 17:30:00</pubDate></item>
+<item><title>Item with a javascript link</title><link>javascript:alert(1)</link></item>
+</channel></rss>
