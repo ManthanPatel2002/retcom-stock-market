@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -29,10 +30,11 @@ def test_weekly_expiry_tuesday_and_holiday_moves_back(tmp_path: Path):
     assert r.weekly_expiry("NIFTY", date(2026, 12, 7)) == date(2026, 12, 8)  # Mon -> Tue
     assert r.weekly_expiry("NIFTY", date(2026, 12, 8)) == date(2026, 12, 8)
     assert r.weekly_expiry("NIFTY", date(2026, 12, 9)) == date(2026, 12, 15)
-    raw = (
-        Path("src/retcom_market/advisor/defaults/rules.toml")
-        .read_text()
-        .replace("dates = []", 'dates = ["2026-12-15"]')
+    raw = re.sub(
+        r"(?ms)^dates = \[.*?\]",
+        'dates = ["2026-12-15"]',
+        Path("src/retcom_market/advisor/defaults/rules.toml").read_text(),
+        count=1,
     )
     p = tmp_path / "r.toml"
     p.write_text(raw)

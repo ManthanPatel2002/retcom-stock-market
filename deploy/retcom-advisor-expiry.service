@@ -4,6 +4,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/Documents/Retcom/stock-market/deploy/advisor-run.sh expiry
 TimeoutStartSec=30min
 NoNewPrivileges=true
