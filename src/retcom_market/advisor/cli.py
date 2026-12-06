@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from retcom_market.advisor import backtest as bt
@@ -29,7 +29,7 @@ from retcom_market.advisor.fundamentals import scorecard
 from retcom_market.advisor.models import AgentReport, Candidate, RecommendationIn
 from retcom_market.advisor.risk import evaluate, load_risk_config
 from retcom_market.advisor.rules import default_rules
-from retcom_market.advisor.settings import get_settings
+from retcom_market.advisor.settings import PROJECT_ROOT, get_settings
 
 MAX_STDIN = 256 * 1024
 RUN_TYPES = ("premarket", "intraday", "eod", "weekly", "expiry", "review", "event", "dryrun")
@@ -558,8 +558,11 @@ def cmd_views_score(s: Session, a: argparse.Namespace) -> int:
     return emit({"scored": n})
 
 
+CHANGELOG = PROJECT_ROOT / "CHANGELOG-advisor.md"  # absolute: the API runs this CLI from backend/
+
+
 def _changelog(text: str) -> None:
-    p = Path("CHANGELOG-advisor.md")
+    p = CHANGELOG
     if not p.exists():
         p.write_text(
             "# Advisor CHANGELOG\nEvery strategy/weight/risk change with before/after metrics.\n"
@@ -567,6 +570,52 @@ def _changelog(text: str) -> None:
         )
     with p.open("a", encoding="utf-8") as f:
         f.write(text + "\n")
+
+
+def _variants_tried(s: Session) -> int:
+    """Variant ledger for the deflated Sharpe: the base params plus every proposal ever made."""
+    n = s.scalar(
+        select(func.count()).select_from(db.Change).where(db.Change.kind == "swing_params")
+    )
+    return 1 + int(n or 0)
+
+
+DECIDABLE = {"accept": ("shadow",), "reject": ("proposed", "shadow", "backtest_failed")}
+
+
+def _decide(s: Session, ch: db.Change, verb: str) -> int:
+    """User decision from the Strategy Lab. Accept only after the backtest gates passed: the
+    version goes to paper testing (StrategyVersion status ``shadow``), never straight to active
+    (Gate 6 needs ≥ 30 paper trades). Reject is final; both are logged in the CHANGELOG."""
+    if ch.status not in DECIDABLE[verb]:
+        return fail(f"change #{ch.id} is {ch.status}; cannot {verb}")
+    if verb == "reject":
+        ch.status = "rejected"
+        _changelog(f"- {now_utc():%Y-%m-%d %H:%M} UTC · change #{ch.id} REJECTED by user")
+        return emit({"change_id": ch.id, "status": ch.status})
+    last = (
+        s.scalars(
+            select(db.StrategyVersion.version)
+            .where(db.StrategyVersion.strategy_id == "swing")
+            .order_by(db.StrategyVersion.version.desc())
+        ).first()
+        or 0
+    )
+    s.add(
+        db.StrategyVersion(
+            strategy_id="swing",
+            version=last + 1,
+            status="shadow",
+            params=ch.after,
+            metrics=ch.after_metrics or {},
+        )
+    )
+    ch.status = "paper_testing"
+    _changelog(
+        f"- {now_utc():%Y-%m-%d %H:%M} UTC · change #{ch.id} ACCEPTED → paper testing as swing "
+        f"v{last + 1} (not active until Gate 6)"
+    )
+    return emit({"change_id": ch.id, "status": ch.status, "version": last + 1})
 
 
 def cmd_change(s: Session, a: argparse.Namespace) -> int:
@@ -613,12 +662,10 @@ def cmd_change(s: Session, a: argparse.Namespace) -> int:
         hist, _, sectors = _universe_hist()
         uni = {k: h.bars for k, h in hist.items() if h.bars}
         rules = default_rules()
-        bm = bt.gates(
-            bt.run_swing(uni, sectors, scan.SwingParams.from_dict(ch.before), rules, step=a.step)
-        )
-        am = bt.gates(
-            bt.run_swing(uni, sectors, scan.SwingParams.from_dict(ch.after), rules, step=a.step)
-        )
+        tb = bt.run_swing(uni, sectors, scan.SwingParams.from_dict(ch.before), rules, step=a.step)
+        ta = bt.run_swing(uni, sectors, scan.SwingParams.from_dict(ch.after), rules, step=a.step)
+        n_var, pbo = _variants_tried(s), bt.pbo_of([tb, ta])
+        bm, am = bt.gates(tb, n_var, pbo), bt.gates(ta, n_var, pbo)
         ch.before_metrics, ch.after_metrics = bm, am
         better = Decimal(am["out_of_sample"]["expectancy_r"] or "-9") > Decimal(
             bm["out_of_sample"]["expectancy_r"] or "-9"
@@ -630,6 +677,8 @@ def cmd_change(s: Session, a: argparse.Namespace) -> int:
             f"after {am['out_of_sample']['expectancy_r']}"
         )
         return emit({"change_id": ch.id, "status": ch.status, "before": bm, "after": am})
+    if a.change_cmd in ("accept", "reject"):
+        return _decide(s, ch, a.change_cmd)
     if a.change_cmd == "rollback":
         if ch.status != "applied":
             return fail("only applied changes can be rolled back")
@@ -687,7 +736,7 @@ def cmd_backtest(s: Session, a: argparse.Namespace) -> int:
         "setups": {},
     }
     for setup in ("swing_s1_pullback", "swing_s2_breakout"):
-        g = bt.gates([x for x in trades if x.setup == setup])
+        g = bt.gates([x for x in trades if x.setup == setup], _variants_tried(s))
         out["setups"][setup] = g
         if a.dry_run:
             continue
@@ -807,7 +856,9 @@ def build_parser() -> argparse.ArgumentParser:
     vs.add_argument("views_cmd", choices=("score",))
     ch = sub.add_parser("change")
     ch.add_argument("--json", help="JSON document (instead of stdin)")
-    ch.add_argument("change_cmd", choices=("propose", "list", "backtest", "rollback"))
+    ch.add_argument(
+        "change_cmd", choices=("propose", "list", "backtest", "accept", "reject", "rollback")
+    )
     ch.add_argument("--id", type=int)
     ch.add_argument("--step", type=int, default=5, choices=range(1, 21), metavar="1-20")
     b = sub.add_parser("backtest")

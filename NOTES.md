@@ -68,6 +68,9 @@
 
 - 2026-12-05: Read-only holdings poller (`md serve --holdings` → Redis md:holdings, GET portfolio route only) + guard
   test; `advisor backtest --dry-run`; replay writes feed status every 5 s.
+- 2026-12-06: strategy engine core `retcom_market.backtest` (stats, walk-forward + holdout lock, robustness gates);
+  swing gates now include Gate 4/5 + anti-fake; `advisor change accept|reject`; CHANGELOG path absolute;
+  advisor systemd timers enabled (PATH set); advisor holiday list 2026. 432 tests.
 ## Next
 - Strategy library: `strategies/DATA-AUDIT.md` + `strategies/PLAN.md` written 2026-12-05, WAITING FOR APPROVAL
   (decisions A1–A7 + data decisions in DATA-AUDIT §8). First task after approval: Task 0 (backtest engine = paper Phase 5).

@@ -3,8 +3,10 @@
 Knowledge: 17-quant/robustness-testing.md, strategy-evaluation-metrics.md#4.
 Signals use only bars up to day t (no look-ahead); fills and exits
 use the same conservative paper simulator and real charges. No portfolio limits (per-signal test).
-Gates implemented: Gate 2 (in-sample) and Gate 3 (out-of-sample, last 30%). Gates 4-6 (robustness,
-Monte Carlo, paper shadow) are reported as not run and must pass before promotion.
+Gates: Gate 2 (in-sample), Gate 3 (out-of-sample, last 30%), and on the out-of-sample trades
+Gate 4 (deflated Sharpe given the variants tried; PBO when ≥ 2 parameter sets are compared) and
+Gate 5 (Monte Carlo) plus the anti-fake checks (``retcom_market.backtest.gates``). Gate 6 (paper
+shadow) is never run here and is always reported as not run.
 """
 
 from __future__ import annotations
@@ -21,6 +23,8 @@ from retcom_market.advisor.costs import Segment
 from retcom_market.advisor.indicators import Bar
 from retcom_market.advisor.paper import PaperInput, simulate
 from retcom_market.advisor.rules import Rules
+from retcom_market.backtest import gates as rg
+from retcom_market.backtest import stats
 
 QTY = 100  # fixed units; R-multiples are size-independent
 
@@ -88,7 +92,27 @@ def run_swing(
     return trades
 
 
-def gates(trades: Sequence[Trade]) -> dict[str, Any]:
+def period_matrix(variants: Sequence[Sequence[Trade]], periods: int = 16) -> list[list[float]]:
+    """Sum of R per variant per equal slice of the day axis (input for PBO)."""
+    last = max((x.day_index for v in variants for x in v), default=0) + 1
+    out = []
+    for v in variants:
+        row = [0.0] * periods
+        for x in v:
+            row[min(periods - 1, x.day_index * periods // last)] += float(x.r)
+        out.append(row)
+    return out
+
+
+def pbo_of(variants: Sequence[Sequence[Trade]]) -> float | None:
+    if len(variants) < 2 or any(len(v) == 0 for v in variants):
+        return None
+    return stats.pbo(period_matrix(variants), blocks=16)
+
+
+def gates(
+    trades: Sequence[Trade], n_variants: int = 1, pbo_value: float | None = None
+) -> dict[str, Any]:
     ordered = sorted(trades, key=lambda x: x.day_index)
     cut = int(len(ordered) * 0.7)
     ins = pf.metrics([pf.Outcome("is", x.net, x.r) for x in ordered[:cut]])
@@ -108,11 +132,22 @@ def gates(trades: Sequence[Trade]) -> dict[str, Any]:
         and oos.profit_factor is not None
         and oos.profit_factor >= Decimal("1.2")
     )
+    rob = rg.robustness(
+        [float(x.r) for x in ordered[cut:]], n_variants, rg.SWING, pbo_value=pbo_value
+    )
+    not_run = ["gate6_paper_shadow"] + [
+        f"gate4_{k}"
+        for k in ("deflated_sharpe", "pbo")
+        if rob.get(k, {}).get("verdict") == "not_run"
+    ]
+    if rob.get("monte_carlo", {}).get("verdict") == "not_run":
+        not_run.append("gate5_monte_carlo")
     return {
         "in_sample": ins.as_dict(),
         "out_of_sample": oos.as_dict(),
         "gate2_in_sample": g2,
         "gate3_out_of_sample": g3,
-        "gates_not_run": ["gate4_robustness", "gate5_monte_carlo", "gate6_paper_shadow"],
-        "passed_backtest_gates": g2 and g3,
+        "robustness": rob,
+        "gates_not_run": not_run,
+        "passed_backtest_gates": g2 and g3 and bool(rob["passed"]),
     }
