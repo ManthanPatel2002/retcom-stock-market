@@ -1,0 +1,24 @@
+# systemd *user* service: live market data from Angel One SmartAPI (read-only: quotes, candles,
+# websocket ticks, demat holdings). Paper-only app: no trading endpoints are used.
+# Install (once):
+#   cp deploy/retcom-md.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now retcom-md
+# Logs: journalctl --user -u retcom-md -f      Stop: systemctl --user stop retcom-md
+# Settings (ANGEL_*, DATABASE_URL, REDIS_URL) are read from stock-market/.env (git-ignored).
+
+[Unit]
+Description=Retcom live market data (Angel One, read-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Documents/Retcom/stock-market
+ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.md serve --holdings
+Restart=always
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

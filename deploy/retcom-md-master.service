@@ -1,0 +1,12 @@
+# Daily instrument-master refresh (new F&O contracts), then a fresh Angel One session for the live feed.
+# Started by retcom-md-master.timer. Logs: journalctl --user -u retcom-md-master
+[Unit]
+Description=Retcom instrument master sync + live-feed restart
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/Retcom/stock-market
+ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.md sync-master
+ExecStartPost=/usr/bin/systemctl --user restart retcom-md.service
+TimeoutStartSec=600
+NoNewPrivileges=true

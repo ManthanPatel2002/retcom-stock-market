@@ -1,0 +1,11 @@
+# Weekdays 08:30 IST, before the 09:00 pre-open. Install: cp both files to ~/.config/systemd/user/, then
+#   systemctl --user daemon-reload && systemctl --user enable --now retcom-md-master.timer
+[Unit]
+Description=Retcom instrument master sync (weekdays 08:30 IST)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 08:30:00 Asia/Kolkata
+Persistent=true
+
+[Install]
+WantedBy=timers.target
