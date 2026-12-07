@@ -1,0 +1,12 @@
+# 5-style templates, intraday (intraday_news, options_intraday): 09:46 IST scan -> recommendations.
+# Paper only. Logs: journalctl --user -u retcom-strategies-intraday
+[Unit]
+Description=Retcom intraday strategy scan
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/Retcom/stock-market
+ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.strategies scan --when intraday
+TimeoutStartSec=15min
+NoNewPrivileges=true

@@ -65,3 +65,18 @@ move inside it.
 
 Each phase ends with tests + ruff + mypy + frontend checks, NOTES.md, commit and push. P1–P6 is many sessions of work
 plus nights of data download; it is done in order and reported after each phase.
+
+## Status (2026-12-07)
+
+| Phase | State |
+|---|---|
+| P1 Angel One move | done (daily bars, option chain + IV, fees, fundamentals) |
+| P2 data store | built; `md bulk` resumable, nightly 20:45 IST; first fill in progress (≈130 stocks + 5 indices daily so far; India VIX and 1-minute bars come with the nightly runs) |
+| P3 engine | done: `strategies.engine`, `synth`, `evaluate` (report + walk-forward), holdout lock |
+| P4 templates | done: 5 templates, ≤ 5 params each, unit-tested; first full backtests run in the weekly research job once data is complete |
+| P5 improve + auto paper | done: live `strategies scan` (eod after the daily top-up, intraday 09:46 IST) → advisor `store.submit` (risk veto, regime, NEWS-CHECK, auto-pause on rolling-30 expectancy < 0); params adopted only from walk-forward with ≥ 30 OOS trades and positive expectancy; one paper account per strategy; option baskets (wings first, squared off on expiry day) |
+| P6 UI | done: Paper Trading area (Overview cards, strategy report, Today's picks, Backtests, Paper desk, Strategy lab) |
+
+Open items: (1) first backtest numbers need the full history (nights of download); (2) live intraday
+news filter is judged only on forward paper trades (no news history); (3) synthetic option results
+never promote a strategy; (4) exchange holidays are ignored in synthetic expiries.

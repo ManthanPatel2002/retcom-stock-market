@@ -10,6 +10,8 @@ After=network-online.target
 Type=oneshot
 WorkingDirectory=%h/Documents/Retcom/stock-market
 ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.md bulk --interval ONE_DAY --since 2000-01-01 --stop-at 08:00
+# 5-style templates: evening scan on fresh daily bars -> recommendations (paper only).
+ExecStart=-%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.strategies scan --when eod
 ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.md bulk --interval ONE_MINUTE --since 2015-01-01 --stop-at 08:00
 TimeoutStartSec=13h
 Nice=10

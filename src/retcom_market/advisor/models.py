@@ -69,6 +69,16 @@ class Target(_Strict):
     pct_qty: Annotated[int, Field(gt=0, le=100)]
 
 
+class Leg(_Strict):
+    """One leg of a defined-risk option structure (spread / iron fly). ``ratio`` in lots."""
+
+    side: Side
+    option_type: Literal["CE", "PE"]
+    strike: Price
+    ratio: Annotated[int, Field(ge=1, le=4)] = 1
+    premium: Price | None = None  # mid at decision time (information only)
+
+
 class Candidate(_Strict):
     """A setup produced by a scanner. Prices only; the risk engine decides quantity."""
 
@@ -88,6 +98,9 @@ class Candidate(_Strict):
         None  # defined-risk option structures (net debit or width-credit)
     )
     holding_days_max: Annotated[int, Field(ge=0, le=3650)]
+    # Multi-leg option structures: ``instrument`` is the first bought leg; all legs are listed
+    # here (same expiry). Sold quantity per type never exceeds bought quantity (no naked shorts).
+    legs: Annotated[tuple[Leg, ...], Field(max_length=4)] = ()
     snapshot_ids: Annotated[tuple[str, ...], Field(min_length=1)]
     as_of: AwareDatetime
 
@@ -105,6 +118,18 @@ class Candidate(_Strict):
                 raise ValueError("targets must be beyond entry in the trade direction")
         if self.instrument.segment is Segment.OPTIONS and self.max_loss_per_unit is None:
             raise ValueError("options must be defined-risk: max_loss_per_unit required")
+        if self.legs:
+            if self.instrument.segment is not Segment.OPTIONS:
+                raise ValueError("legs are only for option structures")
+            for kind in ("CE", "PE"):
+                sold = sum(
+                    x.ratio for x in self.legs if x.option_type == kind and x.side is Side.SELL
+                )
+                bought = sum(
+                    x.ratio for x in self.legs if x.option_type == kind and x.side is Side.BUY
+                )
+                if sold > bought:
+                    raise ValueError("naked short option legs are not allowed")
         return self
 
     @property

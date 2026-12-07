@@ -1,0 +1,10 @@
+# Saturdays 10:00 IST (market closed; nightly history download finished by 08:00).
+[Unit]
+Description=Retcom weekly strategy research
+
+[Timer]
+OnCalendar=Sat *-*-* 10:00:00 Asia/Kolkata
+Persistent=true
+
+[Install]
+WantedBy=timers.target

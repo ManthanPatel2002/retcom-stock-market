@@ -152,6 +152,164 @@ def cmd_backtest(a: argparse.Namespace) -> int:
     return 0
 
 
+MAX_LIVE_SIGNALS = 5
+
+
+def cmd_scan(a: argparse.Namespace) -> int:
+    """Run templates on today's data and submit their ideas as advisor recommendations."""
+    from zoneinfo import ZoneInfo
+
+    from retcom_market.advisor import store
+    from retcom_market.strategies import live
+
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    if today.weekday() >= 5 and not a.force:
+        print(json.dumps({"skipped": "weekend"}))
+        return 0
+    want_1m = a.when == "intraday"
+    strats = [
+        s
+        for s in REGISTRY.values()
+        if (a.id in ("all", s.id)) and ((s.timeframe == "1m") == want_1m)
+    ]
+    eng = _engine()
+    data = sdata.build(eng, MdSettings().data_dir(), today, today, lots=_lots(eng))
+    summary: list[dict[str, Any]] = []
+    with store.session_scope() as s:
+        for strat in strats:
+            params, src = live.active_params(s, strat)
+            try:
+                ctx, extra = _live_context(eng, data, strat, today, params)
+            except Exception as e:  # data problems are reported, never crash the other templates
+                summary.append({"strategy": strat.id, "error": f"data: {type(e).__name__}"})
+                log.warning("live data for %s failed: %s", strat.id, e)
+                continue
+            if ctx is None:
+                summary.append({"strategy": strat.id, "skipped": extra.get("why", "")})
+                continue
+            sigs = strat.signals(ctx, params)[:MAX_LIVE_SIGNALS]
+            rid, regime = live.prepare_run(s, strat, [x.symbol for x in sigs])
+            res = live.submit_signals(
+                s, strat, sigs, ctx, rid, regime, _to_candidate(eng, data, strat, ctx, extra)
+            )
+            store.finish_run(s, rid, "ok", f"{strat.id}: {len(res.accepted)} accepted")
+            summary.append(
+                {
+                    "strategy": strat.id,
+                    "params_from": src,
+                    "run_id": rid,
+                    "signals": res.signals,
+                    "accepted": len(res.accepted),
+                    "vetoed": res.vetoed,
+                    "errors": res.errors,
+                }
+            )
+    print(json.dumps({"day": today.isoformat(), "when": a.when, "results": summary}, default=str))
+    return 0
+
+
+def _live_context(
+    eng: Any, data: Any, strat: Any, today: date, params: dict[str, Any]
+) -> tuple[Any, dict[str, Any]]:
+    from zoneinfo import ZoneInfo
+
+    from retcom_market.md.__main__ import _client
+    from retcom_market.md.settings import get_settings
+    from retcom_market.strategies import live
+
+    ist = ZoneInfo("Asia/Kolkata")
+    nifty = data.index.get("NIFTY", ())
+    last = engine.ist_day(nifty[-1]) if nifty else None
+    if strat.timeframe == "1d":
+        if last != today:
+            return None, {"why": f"daily bars end {last}, not {today}: run md bulk first"}
+        return live.daily_context(data, strat, today), {}
+    decide = datetime.combine(today, strat.decide_at, ist).astimezone(UTC)
+    if datetime.now(UTC) < decide:
+        return None, {"why": f"too early: decides at {strat.decide_at} IST"}
+    if last is None or (today - last).days > 4:
+        return None, {"why": f"daily bars end {last}: history stale"}
+
+    def want(opens: dict[str, Any]) -> list[str]:
+        if strat.style == "options_intraday":
+            return ["NIFTY"]
+        gap = params.get("gap_min", 0)
+        out = []
+        for sym, op in opens.items():
+            prev = data.daily.get(sym)
+            if prev and abs((op / prev[-1].close - 1) * 100) >= gap:
+                out.append(sym)
+        return out[:25]
+
+    async def fetch() -> Any:
+        c = _client(get_settings())
+        try:
+            await c.login()
+            names = ["NIFTY"] if strat.style == "options_intraday" else list(data.daily)
+            return await live.intraday_inputs(c, eng, names, today, decide, want)
+        finally:
+            await c.close()
+
+    opens, minutes = live.run_async(fetch())
+    news = (
+        live.recent_company_news(eng, decide - timedelta(hours=18)) if "news" in strat.needs else []
+    )
+    ctx = live.intraday_context(data, strat, today, decide, opens, minutes, news)
+    return ctx, {"minutes": minutes}
+
+
+def _to_candidate(eng: Any, data: Any, strat: Any, ctx: Any, extra: dict[str, Any]) -> Any:
+    from retcom_market.strategies import live, synth
+
+    if not strat.needs & {"options"}:
+
+        def eq(sig: Any, snap: str) -> dict[str, Any]:
+            return live.equity_candidate(
+                strat,
+                sig,
+                ctx.bars.get(sig.symbol, ()),
+                snap,
+                ctx.asof,
+                ctx.sectors.get(sig.symbol, ""),
+            )
+
+        return eq
+
+    def opt(sig: Any, snap: str) -> dict[str, Any]:
+        from retcom_market.md.__main__ import _client
+        from retcom_market.md.settings import get_settings
+
+        m = extra.get("minutes", {}).get(sig.symbol)
+        spot = m[-1].close if m else ctx.index[sig.symbol][-1].close
+        vix = ctx.index["INDIAVIX"][-1].close
+        base = ctx.day + timedelta(days=1) if strat.timeframe == "1d" else ctx.day
+        exp = live.listed_expiry(eng, sig.symbol, synth.weekly_expiry(base) - timedelta(days=2))
+        if exp is None:
+            raise ValueError("no listed expiry")
+        chain = live.option_rows(eng, sig.symbol, exp)
+        step = synth.STRIKE_STEP[sig.symbol]
+        k0 = synth.atm(spot, step)
+        toks = [
+            chain[(k0 + off * step, kind)].token
+            for _, kind, off, _ in sig.legs
+            if (k0 + off * step, kind) in chain
+        ]
+
+        async def q() -> dict[str, Any]:
+            c = _client(get_settings())
+            try:
+                await c.login()
+                qs = await c.quotes("FULL", {"NFO": toks})
+                return {x.symbolToken: x.ltp for x in qs}
+            finally:
+                await c.close()
+
+        ltp = live.run_async(q()) if toks else {}
+        return live.option_candidate(strat, sig, spot, vix, chain, ltp, snap, ctx.asof)
+
+    return opt
+
+
 def _params(kv: Sequence[str]) -> dict[str, Any]:
     from decimal import Decimal
 
@@ -172,7 +330,9 @@ def _lots(eng: Any) -> dict[str, int]:
     out: dict[str, int] = {}
     with eng.connect() as c:
         rows = c.execute(
-            select(i.underlying, i.lot_size).where(i.active, i.kind == "OPT", i.is_index_underlying)
+            select(i.underlying, i.lot_size).where(
+                i.active, i.kind.in_(("CE", "PE")), i.exchange == "NFO", i.is_index_underlying
+            )
         ).all()
     for u, lot in rows:
         out.setdefault(str(u), int(lot))
@@ -186,7 +346,7 @@ def _print(sid: str, kind: str, start: date, end: date, rep: dict[str, Any]) -> 
         f"CI {g.get('win_rate_ci95')}, expectancy {rep['expectancy_r']}R, "
         f"PF {rep['profit_factor']}, "
         f"maxDD {rep['max_dd']}, net ₹{rep['net_inr']}, synthetic={rep['synthetic']}, "
-        f"verdict {g.get('verdict')}, {rep['seconds']}s"
+        f"gates {'passed' if g.get('passed') else 'not passed'}, {rep['seconds']}s"
     )
 
 
@@ -231,10 +391,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     b.add_argument("--technical-only", action="store_true", help="skip the fundamental filter")
     b.add_argument("--param", action="append", default=[], help="name=value (repeatable)")
     b.add_argument("--no-save", action="store_true")
+    sc = sub.add_parser("scan", help="run templates live; submit ideas as recommendations")
+    sc.add_argument("--id", default="all", choices=["all", *sorted(REGISTRY)])
+    sc.add_argument("--when", required=True, choices=["eod", "intraday"])
+    sc.add_argument("--force", action="store_true", help="run on a weekend (testing)")
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.WARNING)
     if a.cmd == "list":
         return cmd_list()
+    if a.cmd == "scan":
+        return cmd_scan(a)
     if a.cmd == "fundamentals-history":
         syms = [x.strip().upper() for x in a.symbols.split(",") if x.strip()]
         if any(not x.replace("&", "").replace("-", "").isalnum() for x in syms):

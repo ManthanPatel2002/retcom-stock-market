@@ -39,6 +39,12 @@ STRATEGY_STYLE = {
     "intraday_i1_orb": "long_breakout",
     "opt_bull_debit_spread": "option_buy",
     "opt_bear_debit_spread": "option_buy",
+    # 5-style library (strategies/PLAN-5-STYLES.md)
+    "swing_ft": "long_breakout",
+    "longterm_ft": "long_term_add",
+    "intraday_news": "long_breakout",
+    "options_intraday": "option_buy",
+    "options_weekly": "option_buy",
 }
 
 

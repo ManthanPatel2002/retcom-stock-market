@@ -1,0 +1,15 @@
+# Weekly backtest + walk-forward of the 5 templates -> advisor.strategy_backtests (Paper Trading UI).
+# Logs: journalctl --user -u retcom-strategies-research
+[Unit]
+Description=Retcom strategy research (backtests + walk-forward)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/Retcom/stock-market
+ExecStart=%h/Documents/Retcom/stock-market/deploy/strategies-research.sh
+TimeoutStartSec=48h
+Nice=15
+IOSchedulingClass=idle
+MemoryHigh=2G
+NoNewPrivileges=true

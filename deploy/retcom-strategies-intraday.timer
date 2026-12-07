@@ -1,0 +1,10 @@
+# Weekdays 09:46 IST (templates decide at 09:45). Holidays: the scan finds no fresh bars and exits.
+[Unit]
+Description=Retcom intraday strategy scan timer
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 09:46:00 Asia/Kolkata
+Persistent=false
+
+[Install]
+WantedBy=timers.target
