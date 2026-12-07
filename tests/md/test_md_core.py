@@ -360,6 +360,14 @@ def test_client_rejects_unsupported_history_and_missing_creds() -> None:
 
 
 def test_parse_candles_validates() -> None:
+    bad = ["2026-12-04T09:15:00+05:30", 10, 9, 8, "9.5", 1]  # high < open
     with pytest.raises(SmartApiError):
-        parse_candles([["2026-12-04T09:15:00+05:30", 10, 9, 8, 9.5, 1]])  # high < open
+        parse_candles([bad])  # all rows bad -> reject the response
+    good = [[f"2026-12-04T09:{15 + i:02d}:00+05:30", 10, 11, 9, "10.5", 5] for i in range(30)]
+    out = parse_candles([*good, bad])  # 1 bad of 31 (< 5%) -> dropped, the rest kept
+    assert len(out) == 30 and out[0].ts.tzinfo is not None
+    with pytest.raises(SmartApiError):
+        parse_candles([*good[:10], bad])  # 1 of 11 (> 5%) -> reject
+    with pytest.raises(SmartApiError):
+        parse_candles([["2026-12-04T09:15:00+05:30", 1]])  # malformed row
     assert parse_candles(None) == []

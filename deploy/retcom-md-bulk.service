@@ -1,0 +1,17 @@
+# Nightly bulk history -> Parquet (research/backtests, strategies/PLAN-5-STYLES.md P2). Read-only data.
+# Daily bars (2000->) first, then 1-minute bars (indices 2015->, stocks 2017->). Resumable: each night continues where it
+# stopped; starts no new symbol after 08:00 IST so the live day is never slowed.
+# Logs: journalctl --user -u retcom-md-bulk
+[Unit]
+Description=Retcom bulk history download (Angel One -> Parquet)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/Retcom/stock-market
+ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.md bulk --interval ONE_DAY --since 2000-01-01 --stop-at 08:00
+ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.md bulk --interval ONE_MINUTE --since 2015-01-01 --stop-at 08:00
+TimeoutStartSec=13h
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true

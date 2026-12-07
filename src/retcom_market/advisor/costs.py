@@ -71,7 +71,7 @@ def round_trip(
     buy_value: Decimal,
     sell_value: Decimal,
     day: date,
-    broker: str = "upstox",
+    broker: str = "angelone",
 ) -> ChargeBreakdown:
     """Charges for one buy leg and one sell leg. For options, values are premium turnover.
 

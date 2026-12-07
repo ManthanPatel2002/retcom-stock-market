@@ -1,0 +1,11 @@
+# Sundays 09:00 IST. Install: cp deploy/retcom-fundamentals.* ~/.config/systemd/user/, daemon-reload,
+#   systemctl --user enable --now retcom-fundamentals.timer
+[Unit]
+Description=Retcom weekly fundamentals sync
+
+[Timer]
+OnCalendar=Sun *-*-* 09:00:00 Asia/Kolkata
+Persistent=true
+
+[Install]
+WantedBy=timers.target

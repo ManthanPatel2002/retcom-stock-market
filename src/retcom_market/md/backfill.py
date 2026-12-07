@@ -20,8 +20,13 @@ from retcom_market.md.smartapi import HIST_EXCHANGES, SmartApiError
 
 log = logging.getLogger(__name__)
 
+ROW_CAP = (
+    8000  # SmartAPI returns at most ~8,000 rows and silently drops the EARLIEST bars beyond it
+)
+# (docs/data/HISTORICAL-DATA-REPORT.md §3, verified by probe). 1m windows: 20 calendar days
+# (<= ~15 sessions x 375 bars = 5,625 rows), well under the cap; capped responses are split anyway.
 MAX_DAYS = {
-    "ONE_MINUTE": 30,
+    "ONE_MINUTE": 20,
     "THREE_MINUTE": 60,
     "FIVE_MINUTE": 100,
     "TEN_MINUTE": 100,
@@ -53,6 +58,21 @@ SyncGet = Callable[[str, str, str], datetime | None]
 SyncSet = Callable[[str, str, str, datetime, bool], None]
 
 
+async def fetch_uncapped(
+    fetch: Fetch, exchange: str, token: str, interval: str, a: datetime, b: datetime, depth: int = 0
+) -> list[Candle]:
+    """Fetch [a, b]; if the response hits the row cap, split the window in half and refetch both
+    halves (the capped response is missing its earliest bars). Gives up splitting below 1 hour."""
+    got = await fetch(exchange, token, interval, a, b)
+    if len(got) < ROW_CAP or (b - a) <= timedelta(hours=1) or depth >= 8:
+        return got
+    mid = a + (b - a) / 2
+    first = await fetch_uncapped(fetch, exchange, token, interval, a, mid, depth + 1)
+    second = await fetch_uncapped(fetch, exchange, token, interval, mid, b, depth + 1)
+    seen = {c.ts: c for c in [*first, *second]}
+    return [seen[t] for t in sorted(seen)]
+
+
 @dataclass
 class BackfillResult:
     candles: int = 0
@@ -70,25 +90,28 @@ async def backfill(
     interval: str,
     start: datetime,
     end: datetime,
+    sync_interval: str | None = None,
 ) -> BackfillResult:
     """Resume from ``sync_state`` and walk forward window by window. A failed window is recorded
-    and the walk stops (retry next run) so ``done_until`` never skips a hole."""
+    and the walk stops (retry next run) so ``done_until`` never skips a hole. ``sync_interval``
+    keys the resume state separately (default: ``interval``)."""
+    key = sync_interval or interval
     if exchange not in HIST_EXCHANGES:
         raise ValueError("no historical API for this exchange")
     res = BackfillResult()
-    done = sync_get(token, exchange, interval)
+    done = sync_get(token, exchange, key)
     if done is not None and done > start:
         start = done
     for a, b in windows(start, end, interval):
         try:
-            candles = await fetch(exchange, token, interval, a, b)
+            candles = await fetch_uncapped(fetch, exchange, token, interval, a, b)
         except SmartApiError as e:
             log.warning("backfill %s %s %s failed: %s", exchange, token, interval, e.kind)
-            sync_set(token, exchange, interval, a, True)
+            sync_set(token, exchange, key, a, True)
             res.failures += 1
             break
         save(token, exchange, candles)
-        sync_set(token, exchange, interval, b, False)
+        sync_set(token, exchange, key, b, False)
         res.candles += len(candles)
         res.windows += 1
     return res

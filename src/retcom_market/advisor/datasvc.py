@@ -1,4 +1,8 @@
-"""Data service: cached Yahoo histories (one download per kind per ~4 h; polite) and summaries."""
+"""Data service: cached daily histories (one download per kind per ~4 h; polite) and summaries.
+
+Indian stocks and indices (kinds in ``ANGEL_KINDS``) come from Angel One SmartAPI when its
+credentials are set; global cues (and the no-credentials fallback) come from Yahoo. The cache
+records the source, so a report can say where its numbers came from."""
 
 from __future__ import annotations
 
@@ -15,6 +19,31 @@ from retcom_market.advisor.indicators import Bar
 from retcom_market.advisor.settings import get_settings
 
 TTL_S = 4 * 3600
+ANGEL_KINDS = frozenset({"universe", "index"})
+
+
+def angel_fetcher() -> Any | None:
+    """An Angel One history fetcher if credentials + DB are configured, else None."""
+    from retcom_market.md.settings import MdSettings
+
+    ms = MdSettings()
+    if not ms.has_angel_credentials() or ms.database_url is None:
+        return None
+    from sqlalchemy import create_engine
+
+    from retcom_market.advisor.data.angel import AngelHistory
+    from retcom_market.md.ratelimit import MemoryLimiter
+    from retcom_market.md.smartapi import SmartApiClient
+
+    eng = create_engine(ms.database_url.get_secret_value(), pool_pre_ping=True)
+    return AngelHistory(eng, lambda: SmartApiClient(ms, limiter=MemoryLimiter()))
+
+
+def source_of(kind: str) -> str:
+    p = _cache_path(kind)
+    if not p.exists():
+        return "none"
+    return str(json.loads(p.read_text()).get("source", "yahoo"))
 
 
 def _cache_path(kind: str) -> Path:
@@ -57,16 +86,23 @@ def _load(raw: dict[str, Any]) -> dict[str, mk.History]:
 
 
 def histories(
-    kind: str, tickers: Mapping[str, str], period: str = "2y", fetcher: mk.YahooDaily | None = None
+    kind: str, tickers: Mapping[str, str], period: str = "2y", fetcher: Any | None = None
 ) -> tuple[dict[str, mk.History], datetime]:
+    source = "custom"
+    if fetcher is None:
+        fetcher = angel_fetcher() if kind in ANGEL_KINDS else None
+        source = "angel" if fetcher is not None else "yahoo"
+        fetcher = fetcher or mk.YahooDaily()
     p = _cache_path(kind)
     if p.exists() and time.time() - p.stat().st_mtime < TTL_S:
         raw = json.loads(p.read_text())
-        if set(raw["data"]) == set(tickers):
+        if set(raw["data"]) == set(tickers) and raw.get("source", "yahoo") == source:
             return _load(raw["data"]), datetime.fromisoformat(raw["fetched_at"])
     fetched = datetime.now(UTC)
-    hist = (fetcher or mk.YahooDaily()).histories(tickers, period=period)
-    p.write_text(json.dumps({"fetched_at": fetched.isoformat(), "data": _dump(hist)}))
+    hist = fetcher.histories(tickers, period=period)
+    p.write_text(
+        json.dumps({"fetched_at": fetched.isoformat(), "source": source, "data": _dump(hist)})
+    )
     return hist, fetched
 
 

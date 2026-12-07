@@ -42,6 +42,19 @@ sebi_per_crore = "10"
 gst = "0.18"
 
 [[brokers]]
+key = "angelone"
+effective_from = "2020-01-01"   # today's fees applied to history in backtests
+source = "angelone.in/list-of-charges (read 2026-12-05); same as sim/defaults/paper_rules.toml"
+delivery_flat = "20"          # lower of Rs 20 or 0.1% per executed order
+delivery_pct = "0.001"
+intraday_flat = "20"
+intraday_pct = "0.001"
+fno_flat = "20"
+dp_per_sell_scrip = "20"      # + GST
+# [Uncertain] Angel One's Rs 5 minimum per equity order is not modelled (under-charges orders < Rs 5,000 by < Rs 5).
+verify = true
+
+[[brokers]]
 key = "upstox"
 effective_from = "2020-01-01"   # today's (conservative) fees applied to history in backtests
 source = "knowledge/brokers/revenue-models.md (Upstox column, [sources conflict] -> conservative)"

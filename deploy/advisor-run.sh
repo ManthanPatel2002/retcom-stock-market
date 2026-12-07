@@ -36,8 +36,13 @@ if [[ "$GATE" != run ]]; then echo "$GATE" >>"$LOG"; exit 0; fi
 # Deterministic steps first (cheap): paper positions from real prices.
 "$SM/bin/advisor" paper update >>"$LOG" 2>&1 || echo "paper update failed (continuing)" >>"$LOG"
 
-if [[ "$TYPE" == intraday && -z "$ARGS" ]] && ! "$SM/bin/advisor" status | grep -q '"broker_token": true'; then
-  echo "skip: no broker token -> intraday scans disabled; not spending on an empty LLM run" >>"$LOG"; exit 0
+if [[ "$TYPE" == intraday && -z "$ARGS" ]]; then
+  if ! "$SM/bin/advisor" status | grep -q '"broker_token": true'; then
+    echo "skip: no Angel One keys -> intraday scans disabled; not spending on an empty LLM run" >>"$LOG"; exit 0
+  fi
+  if "$SM/bin/advisor" scan --style intraday | grep -q '"disabled"'; then
+    echo "skip: intraday scanner not built yet -> not spending on an empty LLM run" >>"$LOG"; exit 0
+  fi
 fi
 
 case "$TYPE" in

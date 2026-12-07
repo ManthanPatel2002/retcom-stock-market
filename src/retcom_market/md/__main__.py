@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import re
 import signal
 import sys
 from collections.abc import Sequence
@@ -139,6 +140,55 @@ async def cmd_backfill(s: MdSettings, a: argparse.Namespace) -> int:
     return 0 if r.failures == 0 else 2
 
 
+def deadline_epoch(stop_at: str, now: datetime) -> float:
+    """Next occurrence of ``HH:MM`` IST after ``now`` as epoch seconds."""
+    from zoneinfo import ZoneInfo
+
+    ist = ZoneInfo("Asia/Kolkata")
+    hh, mm = (int(x) for x in stop_at.split(":"))
+    local = now.astimezone(ist)
+    stop = local.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    if stop <= local:
+        stop += timedelta(days=1)
+    return stop.timestamp()
+
+
+async def cmd_bulk(s: MdSettings, a: argparse.Namespace) -> int:
+    """Resumable bulk history -> Parquet for the whole research universe (indices + F&O stocks)."""
+    from retcom_market.md import bulk
+
+    eng = _engine(s)
+    c = _client(s)
+    now = datetime.now(UTC)
+    start = datetime.fromisoformat(a.since).replace(tzinfo=UTC)
+    jobs = bulk.universe(eng)
+    if a.limit:
+        jobs = jobs[: a.limit]
+    sink = bulk.ParquetSink(s.data_dir() / "hist", a.interval)
+    try:
+        await c.login()
+        r = await bulk.run(
+            jobs,
+            c.candles,
+            sink,
+            lambda t, e, i: store.get_sync(eng, t, e, i),
+            lambda t, e, i, u, f: store.set_sync(eng, t, e, i, u, datetime.now(UTC), f),
+            a.interval,
+            start,
+            now,
+            deadline=deadline_epoch(a.stop_at, now) if a.stop_at else None,
+        )
+    finally:
+        await c.close()
+    print(
+        f"bulk {a.interval}: {len(r.done)}/{len(jobs)} done, {len(r.failed)} failed, "
+        f"{r.candles} candles, stopped_at_deadline={r.stopped_at_deadline}"
+    )
+    if r.failed:
+        print("failed (retried next run):", ",".join(r.failed[:30]))
+    return 0
+
+
 async def cmd_serve(s: MdSettings, a: argparse.Namespace) -> int:
     redis = _redis(s)
     eng = _engine(s)
@@ -223,6 +273,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     b.add_argument("--interval", default="ONE_DAY")
     b.add_argument("--days", type=int, default=365)
     b.add_argument("--parquet", action="store_true")
+    bk = sub.add_parser("bulk")
+    bk.add_argument(
+        "--interval", default="ONE_DAY", choices=["ONE_DAY", "ONE_MINUTE", "FIVE_MINUTE"]
+    )
+    bk.add_argument("--since", default="2000-01-01", help="UTC date; resumes from sync state")
+    bk.add_argument("--stop-at", default="", help="IST HH:MM: start no new symbol after this")
+    bk.add_argument("--limit", type=int, default=0, help="first N jobs only (testing)")
     sv = sub.add_parser("serve")
     sv.add_argument("--record", default="", help="underlyings for the F&O recorder")
     sv.add_argument("--holdings", action="store_true", help="poll read-only demat holdings")
@@ -240,6 +297,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(cmd_sync_master(s))
     if a.cmd == "backfill":
         return asyncio.run(cmd_backfill(s, a))
+    if a.cmd == "bulk":
+        if a.stop_at and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", a.stop_at):
+            p.error("--stop-at must be HH:MM")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", a.since):
+            p.error("--since must be YYYY-MM-DD")
+        return asyncio.run(cmd_bulk(s, a))
     if a.cmd == "serve":
         return asyncio.run(cmd_serve(s, a))
     return asyncio.run(cmd_replay(s, a))

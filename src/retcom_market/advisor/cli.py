@@ -163,38 +163,58 @@ def cmd_data_flows(s: Session, a: argparse.Namespace) -> int:
     return emit({"snapshot_id": sid, "as_of": now, **out})
 
 
+def _angel_clients() -> tuple[Any, Any] | None:
+    """(engine, client factory) for Angel One read-only data, or None if not configured."""
+    from retcom_market.md.settings import MdSettings
+
+    ms = MdSettings()
+    if not ms.has_angel_credentials() or ms.database_url is None:
+        return None
+    from sqlalchemy import create_engine
+
+    from retcom_market.md.ratelimit import MemoryLimiter
+    from retcom_market.md.smartapi import SmartApiClient
+
+    eng = create_engine(ms.database_url.get_secret_value(), pool_pre_ping=True)
+    return eng, lambda: SmartApiClient(ms, limiter=MemoryLimiter())
+
+
 def cmd_data_options(s: Session, a: argparse.Namespace) -> int:
-    tok = get_settings().upstox_access_token
     now = now_utc()
-    if tok is None:
+    angel = _angel_clients()
+    if angel is None:
         payload = {
             "available": False,
-            "reason": "no_broker_token (set UPSTOX_ACCESS_TOKEN in .env)",
+            "reason": "no_broker_token (set the ANGEL_* keys in stock-market/.env)",
             "underlying": a.underlying,
         }
         sid = store.save_snapshot(
             s, kind="options", source="none", as_of=now, payload=payload, run_id=a.run
         )
         return emit({"snapshot_id": sid, "as_of": now, **payload})
-    from retcom_market.advisor import options as op
-    from retcom_market.advisor.data.upstox import BrokerDataError, UpstoxClient
+    import asyncio
 
-    rules = default_rules()
-    exp = rules.weekly_expiry(a.underlying, now.date())
+    from retcom_market.advisor import options as op
+    from retcom_market.advisor.data.angel_options import AngelOptions, OptionDataError
+
     try:
-        chain = UpstoxClient(tok.get_secret_value()).option_chain(
-            a.underlying, exp, rules.lot_size(a.underlying, now.date())
-        )
-    except BrokerDataError as exc:
-        return fail(f"broker:{exc}")
+        got = asyncio.run(AngelOptions(*angel).chain(a.underlying, now.date()))
+    except OptionDataError as exc:
+        return fail(str(exc))
+    summ = op.summary(got.chain)
+    if not got.oi_change_available:
+        summ["pcr_change_oi"] = None
     payload = {
         "available": True,
         "underlying": a.underlying,
-        "expiry": str(exp),
-        **op.summary(chain),
+        "expiry": str(got.expiry),
+        "strikes": len(got.chain.strikes),
+        "lot_size": got.chain.lot_size,
+        "oi_change_available": got.oi_change_available,
+        **summ,
     }
     sid = store.save_snapshot(
-        s, kind="options", source="upstox", as_of=now, payload=payload, run_id=a.run
+        s, kind="options", source="angel", as_of=now, payload=payload, run_id=a.run
     )
     return emit({"snapshot_id": sid, "as_of": now, **payload})
 
@@ -230,9 +250,52 @@ def cmd_news_check(s: Session, a: argparse.Namespace) -> int:
     return emit({"snapshot_id": sid, **res})
 
 
+FUND_META = ("source", "missing")  # bookkeeping keys stored next to a FundamentalRow
+
+
 def _fund_rows(s: Session) -> dict[str, dict[str, Any]]:
     snap = store.latest_snapshot(s, "import_fundamentals")
     return {r["symbol"]: r for r in snap.payload.get("rows", [])} if snap else {}
+
+
+def _fund_model(row: dict[str, Any]) -> mi.FundamentalRow:
+    return mi.FundamentalRow.model_validate({k: v for k, v in row.items() if k not in FUND_META})
+
+
+def merge_fund_rows(
+    old: dict[str, dict[str, Any]], new: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Keep the row with the newer period per symbol; on a tie a manual row beats Yahoo."""
+    out = dict(old)
+    for r in new:
+        cur = out.get(r["symbol"])
+        if cur is None or str(r["period_end"]) > str(cur["period_end"]):
+            out[r["symbol"]] = r
+    return [out[k] for k in sorted(out)]
+
+
+def cmd_data_fundamentals(s: Session, a: argparse.Namespace) -> int:
+    from retcom_market.advisor.data import fundamentals_yahoo as fy
+
+    syms = [x.strip().upper() for x in (a.symbols or "").split(",") if x.strip()]
+    syms = syms or [m.symbol for m in mk.load_universe()]
+    got = fy.fetch(syms)
+    rows = merge_fund_rows(_fund_rows(s), got.rows)
+    now = now_utc()
+    payload = {"kind": "fundamentals", "rows": rows, "failed": got.failed, "source": "yahoo+manual"}
+    sid = store.save_snapshot(
+        s, kind="import_fundamentals", source="yahoo", as_of=now, payload=payload, run_id=a.run
+    )
+    return emit(
+        {
+            "snapshot_id": sid,
+            "as_of": now,
+            "fetched": len(got.rows),
+            "failed": got.failed,
+            "total_rows": len(rows),
+            "not_in_yahoo": list(fy.NOT_IN_YAHOO),
+        }
+    )
 
 
 def cmd_fundamentals(s: Session, a: argparse.Namespace) -> int:
@@ -243,7 +306,7 @@ def cmd_fundamentals(s: Session, a: argparse.Namespace) -> int:
         if sym not in rows:
             out[sym] = {"available": False, "reason": "not in fundamentals import"}
             continue
-        sc = scorecard(mi.FundamentalRow.model_validate(rows[sym]), now_utc().date())
+        sc = scorecard(_fund_model(rows[sym]), now_utc().date())
         out[sym] = {
             "available": True,
             "period": str(sc.as_of_period),
@@ -252,9 +315,11 @@ def cmd_fundamentals(s: Session, a: argparse.Namespace) -> int:
             "total": sc.total,
             "red_flags": list(sc.red_flags),
             "ratios": sc.ratios,
+            "unknown": list(rows[sym].get("missing", [])),
+            "source": rows[sym].get("source", "manual"),
         }
     sid = store.save_snapshot(
-        s, kind="fundamentals", source="manual", as_of=now_utc(), payload=out, run_id=a.run
+        s, kind="fundamentals", source="import", as_of=now_utc(), payload=out, run_id=a.run
     )
     return emit({"snapshot_id": sid, "as_of": now_utc(), "scorecards": out})
 
@@ -264,12 +329,12 @@ def cmd_scan(s: Session, a: argparse.Namespace) -> int:
         return emit(
             {
                 "candidates": [],
-                "disabled": "no intraday bars: broker API token needed (ARCHITECTURE.md#6)",
+                "disabled": "intraday scanner not built yet (strategies/PLAN-5-STYLES.md P4)",
             }
         )
     if a.style == "options":
-        if get_settings().upstox_access_token is None:
-            return emit({"candidates": [], "disabled": "no option chain: broker API token needed"})
+        if _angel_clients() is None:
+            return emit({"candidates": [], "disabled": "no option chain: ANGEL_* keys needed"})
         return emit(
             {
                 "candidates": [],
@@ -307,11 +372,7 @@ def cmd_scan(s: Session, a: argparse.Namespace) -> int:
         if a.style == "swing":
             c, r = scan.swing(ctx, params)
         else:
-            sc = (
-                scorecard(mi.FundamentalRow.model_validate(fund[sym]), fetched.date())
-                if sym in fund
-                else None
-            )
+            sc = scorecard(_fund_model(fund[sym]), fetched.date()) if sym in fund else None
             c, r = scan.long_term(ctx, sc.total if sc else None, sc.red_flags if sc else ())
         cands += c
         rejected += [x.__dict__ for x in r]
@@ -437,7 +498,7 @@ def cmd_status(s: Session, a: argparse.Namespace) -> int:
             "day_pnl_inr": st.day_pnl_inr,
             "consecutive_losses": st.consecutive_losses,
             "paused_strategies": sorted(st.paused_strategies),
-            "broker_token": get_settings().upstox_access_token is not None,
+            "broker_token": _angel_clients() is not None,
             "holiday_list_loaded": rules.holidays_known(),
             **report.status_payload(s),
         }
@@ -815,10 +876,15 @@ def build_parser() -> argparse.ArgumentParser:
     fi.add_argument("--notes")
     sub.add_parser("status")
     d = sub.add_parser("data")
-    d.add_argument("what", choices=("global", "macro", "flows", "options"))
+    d.add_argument("what", choices=("global", "macro", "flows", "options", "fundamentals"))
+    d.add_argument("--symbols", default="", help="fundamentals: comma list (default: universe)")
     d.add_argument("--run")
     d.add_argument("--days", type=int, default=5, choices=range(1, 61), metavar="1-60")
-    d.add_argument("--underlying", default="NIFTY", choices=("NIFTY", "BANKNIFTY"))
+    d.add_argument(
+        "--underlying",
+        default="NIFTY",
+        choices=("NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX"),
+    )
     g = sub.add_parser("regime")
     g.add_argument("--run")
     n = sub.add_parser("news-check")
@@ -907,6 +973,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "macro": cmd_data_macro,
                     "flows": cmd_data_flows,
                     "options": cmd_data_options,
+                    "fundamentals": cmd_data_fundamentals,
                 }[a.what](s, a)
             if a.cmd == "risk":
                 return cmd_risk_check(s, a)

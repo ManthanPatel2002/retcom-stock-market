@@ -100,7 +100,8 @@ def test_tick_json_roundtrip_and_validation() -> None:
 def test_windows_and_resumable_backfill() -> None:
     a, b = T0, T0 + timedelta(days=75)
     ws = windows(a, b, "ONE_MINUTE")
-    assert len(ws) == 3 and ws[0][1] - ws[0][0] == timedelta(days=30) and ws[-1][1] == b
+    # 20-day 1m windows keep each response under the ~8,000-row cap (backfill.ROW_CAP)
+    assert len(ws) == 4 and ws[0][1] - ws[0][0] == timedelta(days=20) and ws[-1][1] == b
     state: dict[str, datetime] = {}
     saved: list[int] = []
     calls = {"n": 0}
@@ -142,7 +143,7 @@ def test_windows_and_resumable_backfill() -> None:
             b,
         )
     )
-    assert r2.windows == 2 and state["d"] == b
+    assert r2.windows == 3 and state["d"] == b  # the 3 windows left after the failure
     with pytest.raises(ValueError):
         asyncio.run(
             backfill(

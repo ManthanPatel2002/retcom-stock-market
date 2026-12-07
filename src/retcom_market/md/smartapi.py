@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
@@ -44,6 +45,8 @@ P_HOLDING = "/rest/secure/angelbroking/portfolio/v1/getHolding"
 
 TOKEN_ERRORS = {"AG8001", "AG8002", "AG8003", "AB1010", "AB8050", "AB8051"}
 MAX_BODY = 50 * 1024 * 1024  # instrument master is large; API responses are small
+log = logging.getLogger(__name__)
+
 INTERVALS = (
     "ONE_MINUTE",
     "THREE_MINUTE",
@@ -112,13 +115,22 @@ def _num(x: Any) -> Decimal:
     raise SmartApiError("bad_response")
 
 
+MAX_BAD_SHARE = 0.05  # more bad rows than this in one response = untrustworthy data, fail loudly
+
+
 def parse_candles(rows: Any) -> list[Candle]:
-    """``[[ts, o, h, l, c, v], ...]`` -> validated candles (UTC). Bad rows are rejected loudly."""
+    """``[[ts, o, h, l, c, v], ...]`` -> validated candles (UTC).
+
+    A malformed response raises. Rows with impossible OHLC/volume (seen around NSE special
+    sessions, e.g. 2 Mar 2024) are dropped and counted; if more than ``MAX_BAD_SHARE`` of the rows
+    are bad the whole response is rejected (``bad_candle``) rather than silently thinned.
+    """
     if rows is None:
         return []
     if not isinstance(rows, list):
         raise SmartApiError("bad_response")
     out: list[Candle] = []
+    bad = 0
     for r in rows:
         if not isinstance(r, list) or len(r) < 6:
             raise SmartApiError("bad_response")
@@ -128,8 +140,13 @@ def parse_candles(rows: Any) -> list[Candle]:
         o, h, lo, c = (_num(v) for v in r[1:5])
         vol = int(_num(r[5]))
         if min(o, h, lo, c) < 0 or h < max(o, c, lo) or lo > min(o, c) or vol < 0:
-            raise SmartApiError("bad_candle")
+            bad += 1
+            continue
         out.append(Candle(ts.astimezone(UTC), o, h, lo, c, vol))
+    if bad:
+        if bad > MAX_BAD_SHARE * len(rows):
+            raise SmartApiError("bad_candle")
+        log.warning("dropped %d invalid candle row(s) of %d", bad, len(rows))
     return out
 
 

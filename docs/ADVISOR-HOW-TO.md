@@ -8,8 +8,11 @@ Not investment advice.
 1. `stock-market/.env` (git-ignored). Set only what you have:
    - `DATABASE_URL=postgresql+psycopg://…` (approved storage). Then `cd stock-market && .venv/bin/alembic upgrade head`
      (creates schemas `news` and `advisor`). Without it, the advisor uses `data/advisor/advisor-dev.sqlite`.
-   - `UPSTOX_ACCESS_TOKEN=…` turns on option chains (and intraday later). This is a read-only data token.
-     Upstox tokens expire daily [verify the current Upstox login flow].
+   - The `ANGEL_*` keys (set with `backend/.venv/bin/python -m retcom.devenv --angel`) turn on Angel One data:
+     Indian daily prices for stocks and indices, option chains (`advisor data options --underlying NIFTY`), and
+     later intraday bars. Read-only data endpoints only. Upstox is no longer used (2026-12-07).
+   - `advisor data fundamentals [--symbols A,B]` pulls annual fundamentals from Yahoo (free, unofficial) into the
+     scorecard; pledge % and auditor opinion are not in Yahoo and show as "unknown".
    - `FRED_API_KEY=…` (optional, free) for later US-yield series.
 2. News sync (existing): `systemctl --user enable --now retcom-news` (see README "News sync").
 3. Schedule. Copy the units and enable the timers:

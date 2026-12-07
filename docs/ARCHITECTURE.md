@@ -14,5 +14,5 @@
   long-term P3) · `options` (PCR, max pain, IV rank, liquidity, debit spreads) · `fundamentals` (scorecard) ·
   `risk` (sizing + vetoes) · `confidence` · `models` (strict Pydantic records) · `paper` (fill simulator) ·
   `perf` (metrics, agent scores, phase gate) · `backtest` (walk-forward, gates 2–3) · `newscheck` (reuses news) ·
-  `data/` (Yahoo daily, Upstox read-only, manual NSE imports) · `db`/`store` (schema `advisor`, migration 0002;
+  `data/` (Angel One daily/options for India, Yahoo for global cues + fundamentals, manual NSE imports) · `db`/`store` (schema `advisor`, migration 0002;
   SQLite fallback for dev) · `report` · `cli` (`bin/advisor`). Agents/skills/commands live in `../.claude/`.

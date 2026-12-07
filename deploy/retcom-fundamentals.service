@@ -1,0 +1,13 @@
+# Weekly fundamentals refresh (Yahoo, free/unofficial) into the advisor scorecard.
+# Logs: journalctl --user -u retcom-fundamentals
+[Unit]
+Description=Retcom fundamentals sync (weekly)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/Retcom/stock-market
+ExecStart=%h/Documents/Retcom/stock-market/bin/advisor data fundamentals
+TimeoutStartSec=1h
+Nice=10
+NoNewPrivileges=true
