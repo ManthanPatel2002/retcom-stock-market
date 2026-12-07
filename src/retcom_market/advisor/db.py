@@ -7,12 +7,14 @@ Datetimes use ``UTCDateTime``: always timezone-aware UTC on read.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
+    Date,
     DateTime,
     Dialect,
     ForeignKey,
@@ -208,6 +210,23 @@ class StrategyVersion(Base):
     params: Mapped[dict[str, Any]] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
     metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class StrategyBacktest(Base):
+    """One backtest or walk-forward report of a 5-style strategy (strategies/PLAN-5-STYLES.md).
+    ``report`` is the JSON the Paper Trading UI renders (metrics, gates, equity, years, windows)."""
+
+    __tablename__ = "strategy_backtests"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    strategy_id: Mapped[str] = mapped_column(String(40), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # backtest / walk_forward
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    start_day: Mapped[date] = mapped_column(Date)
+    end_day: Mapped[date] = mapped_column(Date)
+    params: Mapped[dict[str, Any]] = mapped_column(JSON)
+    synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
+    trades: Mapped[int] = mapped_column(Integer, default=0)
+    report: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
 class AgentWeights(Base):

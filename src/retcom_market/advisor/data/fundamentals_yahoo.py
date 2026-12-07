@@ -174,3 +174,48 @@ def fetch(
         except Exception as e:
             out.failed[sym] = f"download_failed:{type(e).__name__}"
     return out
+
+
+def history_rows(
+    symbol: str, inc: Any, bs: Any, cf: Any, result_dates: Iterable[date]
+) -> list[dict[str, Any]]:
+    """Point-in-time annual rows (one per statement column, newest first) for backtests.
+
+    No price here: valuation uses the price on the backtest day. Each row is usable from its
+    ``filed_on`` (results date + 1, else the lag rule). Columns missing a core field are skipped.
+    """
+    if inc is None or inc.shape[1] < 1:
+        return []
+    out: list[dict[str, Any]] = []
+    for col in range(inc.shape[1]):
+        period_end = inc.columns[col].date()
+        vals = {
+            "revenue_cr": _get(inc, ("Total Revenue", "Operating Revenue"), col),
+            "pat_cr": _get(inc, ("Net Income", "Net Income Common Stockholders"), col),
+            "ebit_cr": _get(inc, ("EBIT", "Operating Income", "Pretax Income"), col),
+            "cfo_cr": _get(cf, ("Operating Cash Flow",), col) if cf is not None else None,
+            "equity_cr": _get(bs, ("Stockholders Equity", "Common Stock Equity"), col)
+            if bs is not None
+            else None,
+            "shares_cr": _get(bs, ("Ordinary Shares Number", "Share Issued"), col)
+            if bs is not None
+            else None,
+        }
+        if any(v is None for v in vals.values()):
+            continue
+        debt = (_get(bs, ("Total Debt",), col) if bs is not None else None) or Decimal(0)
+        interest = abs(
+            _get(inc, ("Interest Expense", "Interest Expense Non Operating"), col) or Decimal(0)
+        )
+        prev = _get(inc, ("Total Revenue", "Operating Revenue"), col + 1)
+        row: dict[str, Any] = {k: _cr(v) for k, v in vals.items()}
+        row.update(
+            symbol=symbol,
+            period_end=period_end.isoformat(),
+            filed_on=filed_on(period_end, result_dates).isoformat(),
+            total_debt_cr=_cr(debt),
+            interest_cr=_cr(interest),
+            revenue_prev_cr=_cr(prev),
+        )
+        out.append({k: (str(v) if isinstance(v, Decimal) else v) for k, v in row.items()})
+    return out

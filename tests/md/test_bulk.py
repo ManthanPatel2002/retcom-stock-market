@@ -115,11 +115,13 @@ def test_run_resumes_and_stops_at_deadline(tmp_path: Path) -> None:
     start, end = datetime(2020, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)
     ticks = iter([0.0, 0.0, 100.0])  # third job starts after the deadline
     r = asyncio.run(
-        bulk.run(jobs, fetch, sink, sget, sset, "ONE_DAY", start, end, 50.0, lambda: next(ticks))
+        bulk.run(jobs, fetch, sink, sget, sset, "ONE_DAY", start, end, 50.0, lambda: next(ticks), 0)
     )
     assert r.done == ["A", "B"] and r.stopped_at_deadline and calls.count("1") == 2  # 2 windows
     calls.clear()
-    r2 = asyncio.run(bulk.run(jobs, fetch, sink, sget, sset, "ONE_DAY", start, end))
+    r2 = asyncio.run(
+        bulk.run(jobs, fetch, sink, sget, sset, "ONE_DAY", start, end, retry_pause_s=0)
+    )
     assert r2.done == ["A", "B", "C"] and calls == ["3", "3"]  # A, B already complete
     assert set(sync) == {(t, "NSE", "pq:ONE_DAY") for t in ("1", "2", "3")}  # own resume key
 
@@ -147,3 +149,37 @@ def test_capped_response_is_split_and_refetched() -> None:
     got = asyncio.run(fetch_uncapped(fetch, "NSE", "1", "ONE_MINUTE", t0, t0 + timedelta(days=9)))
     assert len(got) == 12_000 and got[0].ts == t0 and len(calls) == 3  # whole + two halves
     assert [x.ts for x in got] == sorted(x.ts for x in got)
+
+
+def test_failed_job_gets_a_second_pass(tmp_path: Path) -> None:
+    from retcom_market.md.smartapi import SmartApiError
+
+    sync: dict[tuple[str, str, str], datetime] = {}
+    calls = {"n": 0}
+
+    async def fetch(ex: str, tok: str, iv: str, a: datetime, b: datetime) -> list[Candle]:
+        calls["n"] += 1
+        if tok == "2" and calls["n"] == 2:
+            raise SmartApiError("rate_limited")  # transient: fails once
+        return [c(a, "10")]
+
+    def sset(t: str, e: str, i: str, until: datetime, failed: bool) -> None:
+        if not failed:
+            sync[(t, e, i)] = until
+
+    jobs = [bulk.Job("A", "NSE", "1"), bulk.Job("B", "NSE", "2")]
+    start, end = datetime(2025, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)
+    r = asyncio.run(
+        bulk.run(
+            jobs,
+            fetch,
+            bulk.ParquetSink(tmp_path, "ONE_DAY"),
+            lambda t, e, i: sync.get((t, e, i)),
+            sset,
+            "ONE_DAY",
+            start,
+            end,
+            retry_pause_s=0,
+        )
+    )
+    assert r.done == ["A", "B"] and r.failed == []

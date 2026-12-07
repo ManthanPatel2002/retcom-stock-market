@@ -13,6 +13,7 @@ its deadline continues where it left off next night. Probed depth (2026-12-07): 
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
@@ -161,6 +162,9 @@ def sync_key(interval: str) -> str:
 SyncSet = Callable[[str, str, str, datetime, bool], None]
 
 
+RETRY_PAUSE_S = 30.0
+
+
 async def run(
     jobs: Iterable[Job],
     fetch: Fetch,
@@ -172,25 +176,40 @@ async def run(
     end: datetime,
     deadline: float | None = None,
     clock: Callable[[], float] = time.time,
+    retry_pause_s: float = RETRY_PAUSE_S,
 ) -> BulkResult:
-    """Download each job in turn; once ``deadline`` (epoch s) passes, start no new job."""
+    """Download each job in turn; once ``deadline`` (epoch s) passes, start no new job. Jobs that
+    failed (usually transient rate limits) get one more pass at the end; each resumes where it
+    stopped, so nothing already saved is fetched twice."""
     out = BulkResult()
-    for j in jobs:
-        if deadline is not None and clock() >= deadline:
-            out.stopped_at_deadline = True
+    todo = list(jobs)
+    for attempt in (1, 2):
+        failed: list[Job] = []
+        if attempt == 2 and todo and retry_pause_s:
+            await asyncio.sleep(retry_pause_s)
+        for j in todo:
+            if deadline is not None and clock() >= deadline:
+                out.stopped_at_deadline = True
+                break
+            r = await backfill(
+                fetch,
+                sink,
+                sync_get,
+                sync_set,
+                j.token,
+                j.exchange,
+                interval,
+                job_start(j, interval, start),
+                end,
+                sync_interval=sync_key(interval),
+            )
+            out.candles += r.candles
+            if r.failures:
+                failed.append(j)
+            else:
+                out.done.append(j.name)
+        todo = failed
+        if not todo or out.stopped_at_deadline:
             break
-        r = await backfill(
-            fetch,
-            sink,
-            sync_get,
-            sync_set,
-            j.token,
-            j.exchange,
-            interval,
-            job_start(j, interval, start),
-            end,
-            sync_interval=sync_key(interval),
-        )
-        out.candles += r.candles
-        (out.failed if r.failures else out.done).append(j.name)
+    out.failed = [j.name for j in todo]
     return out
