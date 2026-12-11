@@ -100,6 +100,9 @@ iPhones by 2025 **[Uncertain]**) and global market leadership.
 - **Dependencies**: China/US wealthy consumers, tourism, currency, brand heat; succession (Arnault family).
 - **Lesson**: luxury margins are resilient, but demand is cyclical with wealth effects.
 
+More US companies (Meta, Tesla, JPMorgan, Berkshire, Visa, Exxon, J&J, Lilly, UnitedHealth, Walmart,
+P&G, Caterpillar, NextEra): [case-studies-us](../us/case-studies-us.md).
+
 ## Formulas / examples (INR)
 ```
 FX_adjusted_growth = (1 + local_growth) × (FX_start / FX_end) − 1      # report in INR or USD consistently
