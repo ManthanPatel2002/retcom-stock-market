@@ -44,7 +44,7 @@ def test_accept_moves_to_paper_testing_not_active(s, capsys, tmp_path):
     code, out = decide(s, capsys, c.id, "accept")
     assert code == 0 and out["status"] == "paper_testing" and out["version"] == 1
     v = s.scalars(select(db.StrategyVersion)).one()
-    assert v.status == "shadow" and v.params == {"rsi_lo": "42"}
+    assert v.status == "paper" and v.params == {"rsi_lo": "42"}
     assert "ACCEPTED" in (tmp_path / "CHANGELOG-advisor.md").read_text()
 
 

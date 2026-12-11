@@ -100,13 +100,14 @@ def test_momentum_and_tick() -> None:
 
 
 def test_every_template_has_at_most_5_params_and_valid_defaults() -> None:
-    assert set(REGISTRY) == {
+    assert {
         "swing_ft",
         "longterm_ft",
         "intraday_news",
         "options_intraday",
         "options_weekly",
-    }
+    } <= set(REGISTRY)
+    assert len(REGISTRY) == 15  # 5 originals + 10 per-agent templates (agent_templates.py)
     for s in REGISTRY.values():
         assert 1 <= len(s.params) <= 5
         assert defaults(s)

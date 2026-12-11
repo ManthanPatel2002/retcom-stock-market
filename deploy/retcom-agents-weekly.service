@@ -1,0 +1,11 @@
+# Saturday: per-agent leaderboard + proposed weights (DRY RUN). Applying weights is the user's
+# decision (`advisor agents reweight --apply`, blocked for LLM agents by the guard hook).
+[Unit]
+Description=Retcom multi-agent weekly review (dry run)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/Retcom/stock-market
+ExecStart=/bin/sh -c '%h/Documents/Retcom/stock-market/bin/advisor agents reweight > %h/Documents/Retcom/stock-market/reports/logs/agents-weights-latest.json'
+TimeoutStartSec=10min
+NoNewPrivileges=true

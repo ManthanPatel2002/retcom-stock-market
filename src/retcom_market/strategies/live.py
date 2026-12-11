@@ -68,6 +68,45 @@ KNOWLEDGE = {
         "knowledge/14-derivatives/option-strategy-selection-and-risk.md",
         "knowledge/14-derivatives/implied-volatility.md",
     ),
+    "tech_orb": (
+        "knowledge/05-technical-analysis/trading-setups.md",
+        "knowledge/20-recommendation-playbooks/intraday-playbook.md",
+    ),
+    "tech_pullback": (
+        "knowledge/20-recommendation-playbooks/swing-positional-playbook.md",
+        "knowledge/05-technical-analysis/breadth-and-relative-strength.md",
+    ),
+    "tech_52wk_breakout": (
+        "knowledge/20-recommendation-playbooks/swing-positional-playbook.md",
+        "knowledge/05-technical-analysis/support-resistance-trend-volume.md",
+    ),
+    "tech_trend_hold": (
+        "knowledge/20-recommendation-playbooks/long-term-investing-playbook.md",
+        "knowledge/05-technical-analysis/breadth-and-relative-strength.md",
+    ),
+    "fund_results_day": (
+        "knowledge/19-events/results-season-playbook.md",
+        "knowledge/05-technical-analysis/trading-setups.md",
+        "knowledge/03-fundamental-analysis/earnings-quality-red-flags.md",
+    ),
+    "fund_earnings_accel": (
+        "knowledge/03-fundamental-analysis/quarterly-results.md",
+        "knowledge/03-fundamental-analysis/key-ratios.md",
+    ),
+    "fund_quality_value": (
+        "knowledge/20-recommendation-playbooks/long-term-investing-playbook.md",
+        "knowledge/03-fundamental-analysis/valuation-methods.md",
+        "knowledge/03-fundamental-analysis/earnings-quality-red-flags.md",
+    ),
+    "news_results_drift": ("knowledge/19-events/results-season-playbook.md",),
+    "news_rerating_hold": (
+        "knowledge/19-events/results-season-playbook.md",
+        "knowledge/20-recommendation-playbooks/long-term-investing-playbook.md",
+    ),
+    "ft_quality_orb": (
+        "knowledge/05-technical-analysis/trading-setups.md",
+        "knowledge/03-fundamental-analysis/key-ratios.md",
+    ),
 }
 TIMEFRAME = {
     "swing": "swing",

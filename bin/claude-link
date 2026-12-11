@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Point the workspace .claude/{agents,skills,hooks} at this repo's claude/ folder (version-controlled
+# source of truth, docs/agents/PLAN.md §D4). Existing real folders are moved to .claude/<name>.pre-link.
+# Usage: stock-market/bin/claude-link [--check]
+set -euo pipefail
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ws="${RETCOM_WORKSPACE:-$(cd "$repo/.." && pwd)}"
+[ -d "$ws/.claude" ] || { echo "no $ws/.claude" >&2; exit 1; }
+status=0
+for name in agents skills hooks; do
+  want="$repo/claude/$name"
+  have="$ws/.claude/$name"
+  if [ "${1:-}" = "--check" ]; then
+    if [ "$(readlink -f "$have")" = "$(readlink -f "$want")" ]; then echo "ok   $name -> $want"
+    else echo "DIFF $name ($have is not linked to $want)"; status=1; fi
+    continue
+  fi
+  if [ -L "$have" ]; then rm "$have"
+  elif [ -e "$have" ]; then mv "$have" "$have.pre-link"; fi
+  ln -s "$want" "$have"
+  echo "linked $name -> $want"
+done
+exit $status

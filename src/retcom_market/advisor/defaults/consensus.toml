@@ -1,0 +1,25 @@
+# Leader consensus settings (docs/agents/ARCHITECTURE.md §2.3). [Strategy] starting values, to be
+# tuned only through the logged change + backtest loop. Knowledge:
+# knowledge/20-recommendation-playbooks/recommendation-framework.md §2 (regime) and §4 (confidence).
+
+# Technical + F+T (and News + Fundamental) voting the same way share features: each weight x this.
+correlation_discount = "0.8"
+# A news or flows view at least this strong against a trade drops it (merge rule c).
+strong_view = "0.6"
+blocking_view_agents = ["news-trader", "money-flows"]
+# Votes this strong on both sides = conflict: trade only if |score| >= threshold + margin, at size.
+conflict_strength = "0.5"
+conflict_margin = "0.15"
+conflict_size = "0.5"
+# Code-only mode (no LLM review): an approved strategy's candidate votes with this strength.
+default_strength = "0.6"
+# Weight of an agent with no weights row yet (equal split of 5 traders).
+default_weight = "0.20"
+# Long-term buy with a bearish Technical Trader vote: accumulate in this many tranches.
+tranches_long_term = 3
+
+# |weighted score| needed per horizon
+[thresholds]
+intraday = "0.30"
+swing = "0.35"
+long_term = "0.40"

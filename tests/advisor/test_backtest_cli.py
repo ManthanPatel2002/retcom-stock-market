@@ -47,4 +47,4 @@ def test_normal_run_registers_versions(s, capsys, fake_engine):
     assert out["dry_run"] is False
     rows = s.scalars(select(db.StrategyVersion)).all()
     assert {r.strategy_id for r in rows} == {"swing_s1_pullback", "swing_s2_breakout"}
-    assert all(r.status == "active" for r in rows)
+    assert all(r.status == "backtested" for r in rows)

@@ -112,7 +112,7 @@ def test_backtest_evidence_lifts_confidence(s):
         db.StrategyVersion(
             strategy_id="swing_s2_breakout",
             version=1,
-            status="active",
+            status="approved",
             params={},
             metrics={"out_of_sample": {"expectancy_r": "0.3", "n": 120}},
         )
@@ -128,7 +128,7 @@ def test_negative_backtest_with_enough_trades_is_vetoed(s):
         db.StrategyVersion(
             strategy_id="swing_s2_breakout",
             version=1,
-            status="active",
+            status="approved",
             params={},
             metrics={"out_of_sample": {"expectancy_r": "-0.2", "n": 40}},
         )

@@ -40,6 +40,7 @@ class SwingFT:
     at ``target_r``; exit after ``hold`` days at most."""
 
     id = "swing_ft"
+    agent = "fundtech-trader"
     style: Style = "swing"
     timeframe: Timeframe = "1d"
     decide_at = time(15, 45)
@@ -107,6 +108,7 @@ class LongTermFT:
     ``target_pct`` above, time exit after ``hold`` trading days."""
 
     id = "longterm_ft"
+    agent = "fundtech-trader"
     style: Style = "long_term"
     timeframe: Timeframe = "1d"
     decide_at = time(15, 45)
@@ -176,6 +178,7 @@ class IntradayNews:
     (range ≤ ``max_or_pct``% of price), target ``target_r``; flat by 15:15."""
 
     id = "intraday_news"
+    agent = "news-trader"
     style: Style = "intraday"
     timeframe: Timeframe = "1m"
     decide_at = time(9, 45)
@@ -272,6 +275,7 @@ class OptionsIntraday:
     ``target_r``. Skips days with India VIX above ``vix_max`` and the weekly expiry day."""
 
     id = "options_intraday"
+    agent = "option-trader"
     style: Style = "options_intraday"
     timeframe: Timeframe = "1m"
     decide_at = time(9, 45)
@@ -344,6 +348,7 @@ class OptionsWeekly:
     (sell ATM CE+PE, buy wings ``wing`` strikes out). Max loss is fixed at entry."""
 
     id = "options_weekly"
+    agent = "option-trader"
     style: Style = "options_weekly"
     timeframe: Timeframe = "1d"
     decide_at = time(15, 45)
@@ -441,4 +446,12 @@ ALL: tuple[Strategy, ...] = (
     OptionsIntraday(),
     OptionsWeekly(),
 )
-REGISTRY: dict[str, Strategy] = {s.id: s for s in ALL}
+
+
+def _all() -> tuple[Strategy, ...]:
+    from retcom_market.strategies.agent_templates import ALL_AGENT
+
+    return (*ALL, *ALL_AGENT)
+
+
+REGISTRY: dict[str, Strategy] = {s.id: s for s in _all()}

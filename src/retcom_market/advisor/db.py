@@ -157,6 +157,13 @@ class Recommendation(Base):
     status: Mapped[str] = mapped_column(String(20), default="proposed", index=True)
     phase: Mapped[str] = mapped_column(String(12))
     record: Mapped[dict[str, Any]] = mapped_column(JSON)  # full submitted + computed record
+    # Multi-agent (docs/agents/ARCHITECTURE.md §8): owner agent, its horizon and instrument kind;
+    # published = leader book (shown as a recommendation), False = the agent's own paper book.
+    agent: Mapped[str] = mapped_column(String(40), default="", index=True)
+    horizon: Mapped[str] = mapped_column(String(12), default="")
+    instrument_kind: Mapped[str] = mapped_column(String(8), default="equity")
+    decision_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    published: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
 
 
 class RecEvent(Base):
@@ -206,10 +213,15 @@ class StrategyVersion(Base):
     __tablename__ = "strategy_versions"
     strategy_id: Mapped[str] = mapped_column(String(40), primary_key=True)
     version: Mapped[int] = mapped_column(Integer, primary_key=True)
-    status: Mapped[str] = mapped_column(String(12))  # active / shadow / paused / retired
+    # candidate / backtested / paper / approved / suspended / retired (agents/lifecycle.py)
+    status: Mapped[str] = mapped_column(String(12))
     params: Mapped[dict[str, Any]] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
     metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    agent: Mapped[str] = mapped_column(String(40), default="", index=True)
+    horizon: Mapped[str] = mapped_column(String(12), default="")
+    status_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    status_note: Mapped[str] = mapped_column(String(300), default="")
 
 
 class StrategyBacktest(Base):
@@ -227,6 +239,10 @@ class StrategyBacktest(Base):
     synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
     trades: Mapped[int] = mapped_column(Integer, default=0)
     report: Mapped[dict[str, Any]] = mapped_column(JSON)
+    agent: Mapped[str] = mapped_column(String(40), default="", index=True)
+    horizon: Mapped[str] = mapped_column(String(12), default="")
+    strategy_version: Mapped[int | None] = mapped_column(Integer)
+    split: Mapped[str] = mapped_column(String(16), default="")  # develop / validate / test / all
 
 
 class AgentWeights(Base):
@@ -252,6 +268,80 @@ class Change(Base):
     status: Mapped[str] = mapped_column(String(20), default="proposed")
     evidence: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     rollback_of: Mapped[int | None] = mapped_column(Integer)
+
+
+class AgentCandidate(Base):
+    """A trade candidate produced by a trader agent's strategy in a run (``advisor agents scan``).
+    Levels are computed by code; agents refer to the row by id and never retype them."""
+
+    __tablename__ = "agent_candidates"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    run_id: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    agent: Mapped[str] = mapped_column(String(40), index=True)
+    strategy_id: Mapped[str] = mapped_column(String(40))
+    strategy_version: Mapped[int] = mapped_column(Integer)
+    version_status: Mapped[str] = mapped_column(String(12))  # approved / paper
+    horizon: Mapped[str] = mapped_column(String(12))
+    instrument_kind: Mapped[str] = mapped_column(String(8))
+    symbol: Mapped[str] = mapped_column(String(40), index=True)
+    side: Mapped[str] = mapped_column(String(4))
+    bullish: Mapped[bool] = mapped_column(Boolean)
+    candidate: Mapped[dict[str, Any]] = mapped_column(JSON)  # advisor.models.Candidate
+    reasons: Mapped[list[str]] = mapped_column(JSON, default=list)
+    knowledge: Mapped[list[str]] = mapped_column(JSON, default=list)
+    data_coverage: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open / decided / expired
+
+
+class Decision(Base):
+    """The leader's consensus for one symbol x horizon in a run (ARCHITECTURE §2.3)."""
+
+    __tablename__ = "decisions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    run_id: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    symbol: Mapped[str] = mapped_column(String(40), index=True)
+    horizon: Mapped[str] = mapped_column(String(12))
+    votes: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    weights: Mapped[dict[str, str]] = mapped_column(JSON)
+    score: Mapped[Decimal] = mapped_column(DecimalType)
+    threshold: Mapped[Decimal] = mapped_column(DecimalType)
+    # buy / sell / no_trade / route_option
+    final: Mapped[str] = mapped_column(String(20))
+    size_mult: Mapped[Decimal] = mapped_column(DecimalType, default=Decimal(1))
+    tranches: Mapped[int] = mapped_column(Integer, default=1)
+    rule: Mapped[str] = mapped_column(String(40))
+    reason: Mapped[str] = mapped_column(String(600))
+    candidate_id: Mapped[str | None] = mapped_column(String(36))
+    # proposed / dropped / published / vetoed / not_published / no_trade
+    status: Mapped[str] = mapped_column(String(16), default="proposed")
+    rec_id: Mapped[str | None] = mapped_column(String(36))
+    note: Mapped[str] = mapped_column(String(300), default="")
+
+
+class AgentStatus(Base):
+    """Per-agent switch: active or paused (drawdown limit, or the user's kill switch)."""
+
+    __tablename__ = "agent_status"
+    agent: Mapped[str] = mapped_column(String(40), primary_key=True)
+    status: Mapped[str] = mapped_column(String(12), default="active")  # active / paused
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    updated_by: Mapped[str] = mapped_column(String(40), default="engine")
+
+
+class ResearchRequest(Base):
+    """A strategy idea the user queued from the web app; the weekly Claude Code run reads it."""
+
+    __tablename__ = "research_requests"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    agent: Mapped[str] = mapped_column(String(40), index=True)
+    horizon: Mapped[str] = mapped_column(String(12), default="")
+    text: Mapped[str] = mapped_column(String(1000))
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open / picked / done
+    result: Mapped[str] = mapped_column(String(1000), default="")
 
 
 Index("ix_advisor_rec_status_tf", Recommendation.status, Recommendation.timeframe)

@@ -1,0 +1,14 @@
+# Multi-agent advisor, code-only daily run: 21:15 IST (after md bulk at 20:45): daily agent strategies, consensus, daily review (Gate 6, drift).
+# scan (approved + paper versions) -> consensus -> risk -> leader + agent books. PAPER ONLY.
+# Replaces retcom-strategies-intraday at go-live (docs/agents/CURRENT-VS-TARGET.md).
+# Logs: journalctl --user -u retcom-agents-daily
+[Unit]
+Description=Retcom multi-agent advisor (daily)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/Retcom/stock-market
+ExecStart=%h/Documents/Retcom/stock-market/bin/advisor agents run --when daily
+TimeoutStartSec=20min
+NoNewPrivileges=true

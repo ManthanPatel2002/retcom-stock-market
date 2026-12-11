@@ -1,0 +1,9 @@
+[Unit]
+Description=Retcom multi-agent advisor (daily) timer
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 21:15:00 Asia/Kolkata
+Persistent=false
+
+[Install]
+WantedBy=timers.target

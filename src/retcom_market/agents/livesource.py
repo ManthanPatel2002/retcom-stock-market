@@ -1,0 +1,59 @@
+"""Live signal source for ``advisor agents scan`` / ``agents run``: today's market data through the
+same strategy code that is backtested (strategies.livesource). Read-only: market data in, signals
+out. Nothing here can reach a broker order endpoint."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import create_engine
+
+from retcom_market.agents.service import SourceResult
+from retcom_market.md.settings import MdSettings
+from retcom_market.strategies import data as sdata
+from retcom_market.strategies import livesource as ls
+from retcom_market.strategies.base import Strategy
+
+IST = ZoneInfo("Asia/Kolkata")
+
+
+class LiveSource:
+    def __init__(self, today: date | None = None) -> None:
+        self.today = today or datetime.now(IST).date()
+        self._eng: Any = None
+        self._data: Any = None
+
+    def _ensure(self) -> tuple[Any, Any]:
+        if self._eng is None:
+            st = MdSettings()
+            if st.database_url is None:
+                raise LookupError("DATABASE_URL is not set (stock-market/.env)")
+            self._eng = create_engine(st.database_url.get_secret_value(), pool_pre_ping=True)
+            self._data = sdata.build(
+                self._eng, st.data_dir(), self.today, self.today, lots=ls.lots(self._eng)
+            )
+        return self._eng, self._data
+
+    def run(self, strat: Strategy, params: Mapping[str, Decimal]) -> SourceResult:
+        try:
+            eng, data = self._ensure()
+            ctx, extra = ls.live_context(eng, data, strat, self.today, dict(params))
+        except Exception as e:  # data problems are reported per strategy, never crash the run
+            return SourceResult(None, skipped=f"data: {type(e).__name__}")
+        if ctx is None:
+            return SourceResult(None, skipped=str(extra.get("why", "no data")))
+        sigs = strat.signals(ctx, params)
+        coverage = {
+            "news_mode": ctx.news_mode,
+            "fundamentals_mode": ctx.fundamentals_mode,
+            "fundamentals_symbols": len(ctx.fundamentals),
+            "symbols": len(ctx.bars),
+            "synthetic_options": "options" in strat.needs,
+        }
+        return SourceResult(
+            ctx.asof, list(sigs), ls.to_candidate(eng, data, strat, ctx, extra), coverage
+        )

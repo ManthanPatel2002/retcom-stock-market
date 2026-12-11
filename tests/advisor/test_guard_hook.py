@@ -1,4 +1,4 @@
-"""Regression tests for the workspace guard hook (../.claude/hooks/advisor_guard.py)."""
+"""Regression tests for the workspace guard hook (claude/hooks/advisor_guard.py)."""
 
 import json
 import subprocess
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-HOOK = Path(__file__).resolve().parents[3] / ".claude" / "hooks" / "advisor_guard.py"
+HOOK = Path(__file__).resolve().parents[2] / "claude" / "hooks" / "advisor_guard.py"
 pytestmark = pytest.mark.skipif(not HOOK.exists(), reason="workspace .claude not present")
 ORDER_URL = "https://api.upstox.com/v2/" + "order/" + "place"  # split so the live hook ignores it
 
@@ -38,6 +38,15 @@ def run(mode: str, tool: str, tool_input: dict) -> int:
         ('stock-market/bin/advisor x "$(id)"', 2),
         ("stock-market/bin/advisor x <<'EOF'\n{}\nEOF", 2),
         ("stock-market/bin/advisor x > /tmp/f", 2),
+        ("stock-market/bin/advisor agents scan --agent news-trader --horizon swing", 0),
+        ("stock-market/bin/advisor change propose --json '{}'", 0),
+        ("stock-market/bin/advisor change accept --id 3", 2),
+        ("stock-market/bin/advisor change rollback --id 3", 2),
+        ("stock-market/bin/advisor strategy promote --id tech_orb --version 2", 2),
+        ("stock-market/bin/advisor strategy decide --id tech_orb --version 2", 2),
+        ("stock-market/bin/advisor agents pause", 2),
+        ("stock-market/bin/advisor agents reweight --apply", 2),
+        ("stock-market/bin/advisor agents reweight", 0),
         ("stock-market/bin/advisor x 'open", 2),
         ("python -c 1", 2),
     ],

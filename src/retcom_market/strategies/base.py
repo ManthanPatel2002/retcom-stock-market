@@ -105,6 +105,7 @@ class Context:
 
 class Strategy(Protocol):
     id: str
+    agent: str  # owner agent id (agents/registry.py); horizon + instrument derive from ``style``
     style: Style
     timeframe: Timeframe
     params: tuple[Param, ...]

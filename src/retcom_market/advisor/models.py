@@ -206,12 +206,24 @@ class AgentView(_Strict):
     snapshot_ids: tuple[str, ...] = ()
 
 
+class CandidateReview(_Strict):
+    """A trader's review of one of its own candidates (``advisor agents scan`` row id)."""
+
+    candidate_id: Annotated[str, Field(pattern=r"^[0-9a-f\-]{36}$")]
+    keep: bool
+    bias: Bias
+    strength: Annotated[Decimal, Field(ge=0, le=1)]
+    evidence: Annotated[tuple[ShortText, ...], Field(max_length=8)] = ()
+    drop_reason: Annotated[str, Field(max_length=300)] = ""
+
+
 class AgentReport(_Strict):
     agent: Annotated[str, Field(pattern=r"^[a-z\-]{3,40}$")]
     run_id: Annotated[str, Field(min_length=8, max_length=64)]
     as_of: AwareDatetime
     data_freshness: dict[str, DataFreshness] = {}
     views: tuple[AgentView, ...] = ()
+    candidates: Annotated[tuple[CandidateReview, ...], Field(max_length=100)] = ()
     risks: tuple[ShortText, ...] = ()
     knowledge_used: Annotated[tuple[str, ...], Field(min_length=1)]
     missing_data: tuple[str, ...] = ()

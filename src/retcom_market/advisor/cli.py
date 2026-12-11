@@ -30,6 +30,8 @@ from retcom_market.advisor.models import AgentReport, Candidate, RecommendationI
 from retcom_market.advisor.risk import evaluate, load_risk_config
 from retcom_market.advisor.rules import default_rules
 from retcom_market.advisor.settings import PROJECT_ROOT, get_settings
+from retcom_market.agents import catalog
+from retcom_market.agents.registry import canonical
 
 MAX_STDIN = 256 * 1024
 RUN_TYPES = ("premarket", "intraday", "eod", "weekly", "expiry", "review", "event", "dryrun")
@@ -298,6 +300,17 @@ def cmd_data_fundamentals(s: Session, a: argparse.Namespace) -> int:
     )
 
 
+def red_flags(s: Session, symbols: Sequence[str]) -> dict[str, list[str]]:
+    """Fundamental red flags per symbol from the imported fundamentals (missing = no flags)."""
+    rows = _fund_rows(s)
+    today = now_utc().date()
+    return {
+        sym: list(scorecard(_fund_model(rows[sym]), today).red_flags)
+        for sym in symbols
+        if sym in rows
+    }
+
+
 def cmd_fundamentals(s: Session, a: argparse.Namespace) -> int:
     rows = _fund_rows(s)
     syms = [x.strip().upper() for x in a.symbols.split(",") if x.strip()]
@@ -396,7 +409,7 @@ def cmd_scan(s: Session, a: argparse.Namespace) -> int:
 def _active_params(s: Session) -> scan.SwingParams:
     row = s.scalars(
         select(db.StrategyVersion).where(
-            db.StrategyVersion.strategy_id == "swing", db.StrategyVersion.status == "active"
+            db.StrategyVersion.strategy_id == "swing", db.StrategyVersion.status == "approved"
         )
     ).first()
     return scan.SwingParams.from_dict(row.params) if row else scan.SwingParams()
@@ -548,20 +561,51 @@ def cmd_paper(s: Session, a: argparse.Namespace) -> int:
 
 def cmd_perf(s: Session, a: argparse.Namespace) -> int:
     since = now_utc() - timedelta(days=a.window_days)
-    col = (
-        {
+    agent_filter: list[Any] = (
+        [db.Recommendation.agent == canonical(a.agent)] if getattr(a, "agent", None) else []
+    )
+    if a.by in ("agent", "agent_style"):
+        col: Any = (
+            db.Recommendation.agent
+            if a.by == "agent"
+            else db.Recommendation.agent + ":" + db.Recommendation.horizon
+        )
+        rows = s.execute(
+            select(col, db.PaperTrade.net_pnl, db.PaperTrade.r_multiple)
+            .join(db.PaperTrade, db.PaperTrade.rec_id == db.Recommendation.id)
+            .where(
+                db.PaperTrade.net_pnl.is_not(None),
+                db.PaperTrade.exit_at >= since,
+                db.Recommendation.agent != "",
+                *agent_filter,
+            )
+        ).all()
+        book = pf.by_group(
+            [pf.Outcome(str(g), n, r) for g, n, r in rows if n is not None and r is not None]
+        )
+        if a.by == "agent_style":
+            return emit(
+                {
+                    "by": a.by,
+                    "window_days": a.window_days,
+                    "groups": {k: v.as_dict() for k, v in book.items()},
+                    "note": "agent book: all risk-passed candidates, net of charges",
+                }
+            )
+    else:
+        col = {
             "strategy": db.Recommendation.strategy_id,
             "timeframe": db.Recommendation.timeframe,
             "confidence": db.Recommendation.confidence_band,
         }[a.by]
-        if a.by != "agent"
-        else None
-    )
-    if col is not None:
+        book = {}
+    if a.by != "agent":
         rows = s.execute(
             select(col, db.PaperTrade.net_pnl, db.PaperTrade.r_multiple)
             .join(db.PaperTrade, db.PaperTrade.rec_id == db.Recommendation.id)
-            .where(db.PaperTrade.net_pnl.is_not(None), db.PaperTrade.exit_at >= since)
+            .where(
+                db.PaperTrade.net_pnl.is_not(None), db.PaperTrade.exit_at >= since, *agent_filter
+            )
         ).all()
         groups = pf.by_group(
             [pf.Outcome(str(g), n, r) for g, n, r in rows if n is not None and r is not None]
@@ -586,6 +630,7 @@ def cmd_perf(s: Session, a: argparse.Namespace) -> int:
         {
             "by": "agent",
             "scores": [x.__dict__ for x in scores],
+            "book": {k: v.as_dict() for k, v in book.items()},
             "note": "views are scored at their horizon by `advisor views score`",
         }
     )
@@ -666,7 +711,7 @@ def _decide(s: Session, ch: db.Change, verb: str) -> int:
         db.StrategyVersion(
             strategy_id="swing",
             version=last + 1,
-            status="shadow",
+            status="paper",
             params=ch.after,
             metrics=ch.after_metrics or {},
         )
@@ -745,7 +790,7 @@ def cmd_change(s: Session, a: argparse.Namespace) -> int:
             return fail("only applied changes can be rolled back")
         cur = s.scalars(
             select(db.StrategyVersion).where(
-                db.StrategyVersion.strategy_id == "swing", db.StrategyVersion.status == "active"
+                db.StrategyVersion.strategy_id == "swing", db.StrategyVersion.status == "approved"
             )
         ).first()
         if cur:
@@ -760,7 +805,7 @@ def cmd_change(s: Session, a: argparse.Namespace) -> int:
         )
         s.add(
             db.StrategyVersion(
-                strategy_id="swing", version=last + 1, status="active", params=ch.before
+                strategy_id="swing", version=last + 1, status="approved", params=ch.before
             )
         )
         rb = db.Change(
@@ -809,17 +854,14 @@ def cmd_backtest(s: Session, a: argparse.Namespace) -> int:
             ).first()
             or 0
         )
-        for old in s.scalars(
-            select(db.StrategyVersion).where(
-                db.StrategyVersion.strategy_id == setup, db.StrategyVersion.status == "active"
-            )
-        ):
-            old.status = "retired"
+        # Evidence only: a backtest never activates a version by itself (docs/agents §5.3).
         s.add(
             db.StrategyVersion(
                 strategy_id=setup,
                 version=last + 1,
-                status="active",
+                status="backtested",
+                agent=catalog.agent_for(setup) or "",
+                horizon="swing",
                 params=params.as_dict(),
                 metrics=g,
             )
@@ -915,8 +957,11 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("paper_cmd", choices=("update", "status"))
     pe = sub.add_parser("perf")
     pe.add_argument(
-        "--by", choices=("strategy", "timeframe", "confidence", "agent"), default="strategy"
+        "--by",
+        choices=("strategy", "timeframe", "confidence", "agent", "agent_style"),
+        default="strategy",
     )
+    pe.add_argument("--agent", help="only this agent's book (trader id)")
     pe.add_argument("--window-days", type=int, default=30, choices=range(1, 3651), metavar="1-3650")
     vs = sub.add_parser("views")
     vs.add_argument("views_cmd", choices=("score",))
@@ -941,6 +986,9 @@ def build_parser() -> argparse.ArgumentParser:
     im.add_argument("--date", help="YYYY-MM-DD (participant_oi)")
     im.add_argument("--deal-type", choices=("bulk", "block"), default="bulk")
     im.add_argument("file")
+    from retcom_market.agents import cli as agents_cli
+
+    agents_cli.add_parsers(sub)
     return p
 
 
@@ -985,6 +1033,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return cmd_views_score(s, a)
             if a.cmd == "change":
                 return cmd_change(s, a)
+            from retcom_market.agents import cli as agents_cli
+
+            if a.cmd in agents_cli.HANDLERS:
+                return agents_cli.HANDLERS[a.cmd](s, a)
             return HANDLERS[a.cmd](s, a)
     except ValidationError as exc:
         return fail(

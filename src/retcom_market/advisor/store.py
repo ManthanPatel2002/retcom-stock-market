@@ -12,6 +12,7 @@ import secrets
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -28,6 +29,7 @@ from retcom_market.advisor.regime import Fit, fit_value
 from retcom_market.advisor.risk import OpenRisk, PortfolioState, RiskConfig, evaluate
 from retcom_market.advisor.rules import Rules
 from retcom_market.advisor.settings import PROJECT_ROOT, get_settings
+from retcom_market.agents.registry import canonical
 
 log = logging.getLogger("retcom.advisor")
 IST = ZoneInfo("Asia/Kolkata")
@@ -45,6 +47,17 @@ STRATEGY_STYLE = {
     "intraday_news": "long_breakout",
     "options_intraday": "option_buy",
     "options_weekly": "option_buy",
+    # per-agent strategies (strategies/agent_templates.py)
+    "tech_orb": "long_breakout",
+    "tech_pullback": "mean_reversion_long",
+    "tech_52wk_breakout": "long_breakout",
+    "tech_trend_hold": "long_term_add",
+    "fund_results_day": "long_breakout",
+    "fund_earnings_accel": "long_breakout",
+    "fund_quality_value": "long_term_add",
+    "news_results_drift": "long_breakout",
+    "news_rerating_hold": "long_term_add",
+    "ft_quality_orb": "long_breakout",
 }
 
 
@@ -166,6 +179,10 @@ def save_report(s: Session, rep: AgentReport, now: datetime | None = None) -> in
     for sid in {x for v in rep.views for x in v.snapshot_ids}:
         if s.get(db.Snapshot, sid) is None:
             raise LookupError(f"unknown snapshot id: {sid}")
+    for cr in rep.candidates:
+        cand = s.get(db.AgentCandidate, cr.candidate_id)
+        if cand is None or cand.run_id != rep.run_id or cand.agent != canonical(rep.agent):
+            raise LookupError(f"candidate {cr.candidate_id} is not this agent's in this run")
     row = db.AgentReportRow(run_id=rep.run_id, agent=rep.agent, report=rep.model_dump(mode="json"))
     s.add(row)
     for v in rep.views:
@@ -203,11 +220,48 @@ def closed_outcomes(s: Session, where: Any = None) -> list[pf.Outcome]:
     return _closed_outcomes(s, where)
 
 
-def portfolio_state(s: Session, cfg: RiskConfig, now: datetime) -> PortfolioState:
+@dataclass(frozen=True)
+class Owner:
+    """Who a recommendation belongs to (docs/agents/ARCHITECTURE.md §3, §8).
+
+    ``published`` = leader book (shown as a recommendation, sized on the leader portfolio and also
+    checked against the agent's own budget); otherwise it goes to the agent's own paper book only,
+    sized and limited on the agent sub-account (``capital_inr``)."""
+
+    agent: str
+    horizon: str
+    instrument_kind: str
+    capital_inr: Decimal
+    published: bool = True
+    decision_id: str | None = None
+    size_mult: Decimal = Decimal(1)
+
+
+def _book_filter(agent: str | None, published_only: bool) -> list[Any]:
+    conds: list[Any] = []
+    if agent is not None:
+        conds.append(db.Recommendation.agent == agent)
+    if published_only:
+        conds.append(db.Recommendation.published.is_(True))
+    return conds
+
+
+def portfolio_state(
+    s: Session,
+    cfg: RiskConfig,
+    now: datetime,
+    *,
+    agent: str | None = None,
+    published_only: bool = False,
+) -> PortfolioState:
+    """Risk state of one book: everything (legacy), the leader book (``published_only``) or one
+    agent's own book (``agent``); equity starts from ``cfg.capital_inr``."""
+    conds = _book_filter(agent, published_only)
     outs = list(
         s.execute(
             select(db.PaperTrade.exit_at, db.PaperTrade.net_pnl)
-            .where(db.PaperTrade.net_pnl.is_not(None))
+            .join(db.Recommendation, db.Recommendation.id == db.PaperTrade.rec_id)
+            .where(db.PaperTrade.net_pnl.is_not(None), *conds)
             .order_by(db.PaperTrade.exit_at)
         ).all()
     )
@@ -227,7 +281,9 @@ def portfolio_state(s: Session, cfg: RiskConfig, now: datetime) -> PortfolioStat
         if d >= week_start:
             week += pnl
         streak = streak + 1 if pnl < 0 else 0
-    open_rows = s.scalars(select(db.Recommendation).where(db.Recommendation.status.in_(OPEN))).all()
+    open_rows = s.scalars(
+        select(db.Recommendation).where(db.Recommendation.status.in_(OPEN), *conds)
+    ).all()
     opens = tuple(
         OpenRisk(
             r.symbol,
@@ -272,9 +328,37 @@ class SubmitError(ValueError):
     pass
 
 
+def _veto(s: Session, rec: RecommendationIn, reasons: list[str], notify_user: bool) -> None:
+    c = rec.candidate
+    s.add(
+        db.Veto(
+            run_id=rec.run_id,
+            symbol=c.instrument.symbol,
+            strategy_id=c.strategy_id,
+            reasons=reasons,
+            candidate=c.model_dump(mode="json"),
+        )
+    )
+    s.flush()
+    if notify_user:
+        _notify_veto(c.instrument.symbol, reasons)
+
+
+def agent_paused(s: Session, agent: str) -> bool:
+    row = s.get(db.AgentStatus, agent)
+    return bool(row and row.status == "paused")
+
+
 def submit(
-    s: Session, rec: RecommendationIn, cfg: RiskConfig, rules: Rules, now: datetime
+    s: Session,
+    rec: RecommendationIn,
+    cfg: RiskConfig,
+    rules: Rules,
+    now: datetime,
+    owner: Owner | None = None,
 ) -> dict[str, Any]:
+    """Validate -> risk (leader and/or agent book) -> confidence -> store. ``owner`` None = the
+    legacy single-book path (whole portfolio)."""
     c = rec.candidate
     run = s.get(db.Run, rec.run_id)
     if run is None:
@@ -296,7 +380,30 @@ def submit(
     news = latest_snapshot(s, "news_check", rec.run_id)
     if news is None:
         raise SubmitError("no news check for this run: run `advisor news-check` first")
-    st = portfolio_state(s, cfg, now)
+    published = owner is None or owner.published
+    agent_cfg = (
+        cfg.model_copy(
+            update={
+                "capital_inr": owner.capital_inr,
+                "risk_per_trade_pct": cfg.risk_per_trade_pct * owner.size_mult,
+            }
+        )
+        if owner is not None
+        else cfg
+    )
+    if owner is not None and agent_paused(s, owner.agent):
+        _veto(s, rec, ["AGENT_PAUSED"], published)
+        return {"accepted": False, "verdict": "vetoed", "reasons": ["AGENT_PAUSED"]}
+    if owner is None:
+        st = portfolio_state(s, cfg, now)
+    elif published:
+        cfg = cfg.model_copy(
+            update={"risk_per_trade_pct": cfg.risk_per_trade_pct * owner.size_mult}
+        )
+        st = portfolio_state(s, cfg, now, published_only=True)
+    else:
+        cfg = agent_cfg
+        st = portfolio_state(s, cfg, now, agent=owner.agent)
     mode = str(news.payload.get("event_mode", "normal"))
     st = PortfolioState(
         st.equity_inr,
@@ -310,6 +417,15 @@ def submit(
         st.paused_strategies,
     )
     decision = evaluate(c, st, cfg, rules, today=now.date())
+    if decision.verdict != "vetoed" and owner is not None and published:
+        # the leader's trade must also fit the owner agent's own budget
+        ast = portfolio_state(s, agent_cfg, now, agent=owner.agent)
+        ast = replace(ast, event_mode=st.event_mode)
+        ad = evaluate(c, ast, agent_cfg, rules, today=now.date())
+        if ad.verdict == "vetoed":
+            reasons = ["AGENT_BUDGET:" + x for x in ad.reasons]
+            _veto(s, rec, reasons, True)
+            return {"accepted": False, "verdict": "vetoed", "reasons": reasons}
     if decision.verdict == "vetoed":
         s.add(
             db.Veto(
@@ -341,9 +457,15 @@ def submit(
         return {"accepted": False, "verdict": "vetoed", "reasons": ["REGIME_NOT_ALLOWED"]}
     hist = pf.metrics([o for o in _closed_outcomes(s) if o.group == c.strategy_id])
     ev_exp, ev_n, ev_src = hist.expectancy_r, hist.n, "paper"
+    # evidence: the approved version's metrics, else the newest backtested version's
     bt_row = s.scalars(
-        select(db.StrategyVersion).where(
-            db.StrategyVersion.strategy_id == c.strategy_id, db.StrategyVersion.status == "active"
+        select(db.StrategyVersion)
+        .where(
+            db.StrategyVersion.strategy_id == c.strategy_id,
+            db.StrategyVersion.status.in_(("approved", "backtested")),
+        )
+        .order_by(
+            (db.StrategyVersion.status == "approved").desc(), db.StrategyVersion.version.desc()
         )
     ).first()
     bt_oos = (bt_row.metrics or {}).get("out_of_sample", {}) if bt_row else {}
@@ -385,7 +507,7 @@ def submit(
         weights=active_weights(s),
         impact_cost_pct=c.impact_cost_pct,
     )
-    if cf.band == "low":
+    if cf.band == "low" and published:
         s.add(
             db.Veto(
                 run_id=rec.run_id,
@@ -468,6 +590,11 @@ def submit(
             status="proposed",
             phase=cfg.phase,
             record=record,
+            agent=owner.agent if owner else "",
+            horizon=owner.horizon if owner else "",
+            instrument_kind=owner.instrument_kind if owner else "equity",
+            decision_id=owner.decision_id if owner else None,
+            published=published,
         )
     )
     s.flush()  # parent row first: paper_trades and rec_events reference it
@@ -476,6 +603,14 @@ def submit(
         db.RecEvent(rec_id=rid, at=now, event="proposed", price=c.entry, quantity=decision.quantity)
     )
     s.flush()
+    if not published:
+        return {
+            "accepted": True,
+            "id": rid,
+            "verdict": decision.verdict,
+            "book": "agent",
+            **record["computed"],
+        }
     notify.publish(
         notify.RECS,
         {

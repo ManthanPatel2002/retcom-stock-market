@@ -1,0 +1,14 @@
+# Multi-agent advisor, code-only intraday run: 09:46 IST: all 1-minute agent strategies (each cut at its own decide time).
+# scan (approved + paper versions) -> consensus -> risk -> leader + agent books. PAPER ONLY.
+# Replaces retcom-strategies-intraday at go-live (docs/agents/CURRENT-VS-TARGET.md).
+# Logs: journalctl --user -u retcom-agents-intraday
+[Unit]
+Description=Retcom multi-agent advisor (intraday)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/Retcom/stock-market
+ExecStart=%h/Documents/Retcom/stock-market/bin/advisor agents run --when intraday
+TimeoutStartSec=20min
+NoNewPrivileges=true
