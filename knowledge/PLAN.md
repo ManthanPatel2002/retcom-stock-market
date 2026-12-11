@@ -147,3 +147,22 @@ Only gaps added; nothing rewritten. The outline's "93% of traders are option buy
 - [x] 106. Algo threshold, US tariffs, QIP/preferential pricing re-checked on the web and updated
 - [x] 107. Essar Steel IBC case study → `12-company-analysis/trading-case-studies.md` §11
 - [x] 108. Gap log, NOTES; commit and push stock-market repo
+
+## Part 10 — US market knowledge base (requested 2026-12-06 as "Part 8: US market"; renumbered because Part 8/9 already exist)
+Folder: `us/`. Checklist: [us/US-PARITY-MAP.md](us/US-PARITY-MAP.md). Structure per file: definition → formula →
+worked example in USD → how to use → limitations and common mistakes → sources. Markers as in README.
+If context is compacted: re-read this section, `../NOTES.md` and `us/US-PARITY-MAP.md`; continue at the first unchecked task.
+- [x] 109. Parity map India → US (exists/partial/missing) → `us/US-PARITY-MAP.md`; tasks below
+- [x] 110. Self-improvement check: US-only topics (PDT, 0DTE, PFOF, OPEX/gamma, LULD, estate tax, overnight session…) → parity map §B
+- [x] 111. Market structure and regulation (exchanges, SEC/FINRA/CFTC, DTCC/NSCC/OCC, NBBO/Reg NMS/PFOF/dark pools, auctions, order types, costs) → `us/market-structure-and-regulation.md`; accounts, Reg T, PDT/intraday margin, short selling, T+1 → `us/accounts-margin-shorting-settlement.md`
+- [x] 112. Hours, holidays, calendar (sessions ET/IST, DST, 2026–2027 holidays/early closes, earnings season, OPEX) → `us/hours-holidays-calendar.md`; MWCB, LULD, halts, SSR → `us/circuit-breakers-and-halts.md`
+- [x] 113. Indices and ETFs (S&P 500, Dow, Nasdaq Composite/100, Russell 2000, VIX, GICS sectors; SPY/QQQ/IWM/sector SPDRs, leveraged ETFs) → `us/indices-and-etfs.md`
+- [x] 114. History and crashes 1929 → 2026 with India reaction → `us/history-and-crashes.md`
+- [x] 115. Derivatives: US options vs Indian F&O → `us/options-us.md`; ES/NQ futures, options flow, gamma exposure, OPEX → `us/futures-flow-and-gamma.md`
+- [x] 116. Fundamentals in the US context (10-K/10-Q/8-K/proxy, GAAP vs Ind AS, earnings season, consensus, buybacks, Form 4, 13F, IPOs) → `us/filings-and-fundamentals.md`
+- [x] 117. Technical analysis in the US context (gaps, volume, OPEX, sector rotation, seasonality, India differences) → `us/technical-analysis-us.md`
+- [x] 118. Company case studies: 13 more US companies (19 US total with the 6 in case-studies-global) → `us/case-studies-us.md`
+- [x] 119. Investing in the US from India (LRS, TCS, platforms, GIFT IFSC, tax, DTAA, Schedule FA, estate tax, FX risk) → `us/investing-from-india.md`
+- [x] 120. Free data sources (EDGAR APIs, FRED, calendars, free-tier APIs; limits, terms, how our code can use them) → `us/free-data-sources.md`
+- [x] 121. India vs US comparison + transmission → `us/INDIA-VS-US.md`
+- [x] 122. README index (description + keywords), PLAN, NOTES; link check; link `10-global-markets/us-market.md` to `us/`; final summary

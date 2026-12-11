@@ -9,7 +9,7 @@ recommendation playbooks, (Part 5) how Indian broker platforms work end to end (
 (Part 6) news sources, economic calendar, news impact and the news-check workflow (`news/`), and
 (Part 7) investing styles and return maths, equity research templates, financial data engineering,
 algo trading, AI/ML and RAG, advanced concepts, research platforms, more sectors and case studies,
-and an A–Z [GLOSSARY](GLOSSARY.md).
+an A–Z [GLOSSARY](GLOSSARY.md), and (Part 10) the **US market** in depth (`us/`).
 It is the foundation for future AI-based suggestions (buy/sell, stop loss, target).
 
 > **Not investment advice.** This is research and education material for building
@@ -290,6 +290,39 @@ Index format: **[title](file) — one-line description. *Keywords:* search terms
 
 ---
 
+## US market (Part 10) — `us/`
+Start with the [parity map](us/US-PARITY-MAP.md) and [India vs US](us/INDIA-VS-US.md). Overview: [us-market](10-global-markets/us-market.md).
+- [US Parity Map](us/US-PARITY-MAP.md) — Every Indian topic in this index mapped to its US equivalent (exists / partial / missing / n/a), US-only topics the advisor needs, and remaining gaps. *Keywords:* parity, checklist, US coverage, PDT, 0DTE, PFOF, OPEX, gaps
+- [India vs US](us/INDIA-VS-US.md) — Side-by-side table of every major structural, rule, derivatives, cost, disclosure and tax difference; how US moves reach India; what the advisor must change for US coverage. *Keywords:* comparison, transmission, decoupling, GIFT Nifty, ADR, DXY, US 10Y, costs, time zone
+- [US Market Structure and Regulation](us/market-structure-and-regulation.md) — NYSE, Nasdaq, Cboe, IEX, TXSE and dark pools; SEC, FINRA, CFTC, SIPC; DTCC/NSCC/DTC and OCC; NBBO, Reg NMS, PFOF and wholesalers; order types, auctions, trade costs. *Keywords:* NBBO, Reg NMS, PFOF, market maker, wholesaler, ATS, dark pool, Rule 605/606, SEC fee, TAF, MOC, closing cross, 15c3-5
+- [US Accounts, Margin, Day Trading, Short Selling, T+1](us/accounts-margin-shorting-settlement.md) — Cash vs margin accounts, Reg T 50% and FINRA 25% maintenance, the PDT rule and its 2026 replacement by intraday margin, Reg SHO locate/close-out, Rule 201 SSR, T+1. *Keywords:* Reg T, FINRA 4210, pattern day trader, $25,000, intraday margin, good-faith violation, short selling, locate, SSR, borrow fee, margin call price
+- [US Trading Hours, Holidays and Calendar](us/hours-holidays-calendar.md) — Pre-market, regular, after-hours and the overnight session in ET and IST with DST; NYSE holidays and early closes 2026–2027; OPEX, quad witching, index rebalances, earnings season, filing deadlines. *Keywords:* ET, IST, daylight saving, holidays, early close, OPEX dates, quad witching, Russell reconstitution, earnings season, overnight trading
+- [US Circuit Breakers, LULD, Halts, SSR](us/circuit-breakers-and-halts.md) — S&P 500 MWCB 7/13/20%, LULD bands and 5-minute pauses, news halts, Rule 201, CME futures limits. *Keywords:* MWCB, Level 1/2/3, LULD, limit state, trading pause, halt codes, T1, short-sale restriction, price limits
+- [US Indices and ETFs](us/indices-and-etfs.md) — S&P 500 (eligibility $22.7bn, quarterly rebalance), Dow (price-weighted), Nasdaq Composite/100, Russell 2000 (semi-annual recon), VIX and VIX futures, GICS sectors, SPY/QQQ/IWM/sector SPDRs, leveraged-ETF decay. *Keywords:* S&P 500, Dow divisor, Nasdaq-100, Russell 2000, VIX, contango, GICS, XLK, SPY, QQQ, IWM, RSP, TQQQ, decay
+- [US History and Crashes 1929–2026](us/history-and-crashes.md) — Bear markets and shocks (1929, 1973–74, 1987, 2000, 2008, 2010, 2020, 2022, 2025 tariffs, Nov 2026 AI sell-off) with causes, falls, recovery, India's reaction and the rules each crisis created. *Keywords:* crash, bear market, recovery time, flash crash, GameStop, SVB, Volmageddon, tariff shock, AI sell-off, decoupling, India reaction
+- [US Options vs Indian F&O](us/options-us.md) — American vs European, physical vs cash, 100-share contracts, SPX AM/PM settlement, daily expiries and 0DTE, exercise/assignment and early assignment, options margin, side-by-side with India. *Keywords:* SPX, SPY, XSP, 0DTE, American style, assignment, ex-dividend, pin risk, OCC, LEAPS, naked put margin
+- [US Futures, Options Flow, Gamma Exposure, OPEX](us/futures-flow-and-gamma.md) — ES/NQ/MES/MNQ specs and fair value, roll, COT; options flow (sweeps, blocks); dealer gamma (GEX), vanna, charm, pinning; quad witching flows. *Keywords:* ES, NQ, fair value, basis, roll, COT, options flow, sweep, GEX, gamma flip, vanna, charm, pinning, put/call ratio
+- [US Filings and Fundamentals](us/filings-and-fundamentals.md) — 10-K, 10-Q, 8-K items, proxy, Form 4, 13F, 13D/G, S-1; US GAAP vs Ind AS; earnings season, guidance, consensus, PEAD; buybacks (10b-18, 1% excise) and dividends; US red flags; IPOs. *Keywords:* EDGAR, XBRL, 10-K, 8-K Item 2.02/4.02, DEF 14A, Form 4, 13F, US GAAP, Ind AS, leases, SBC, non-GAAP, guidance, buyback, PEAD
+- [Technical Analysis in the US Context](us/technical-analysis-us.md) — Earnings and pre-market gaps, overnight vs intraday returns, fragmented volume and RVOL, OPEX/rebalance effects, sector rotation and ratios, US breadth, seasonality, indicator differences vs India. *Keywords:* gap and go, RVOL, overnight return, closing auction volume, sector rotation, XLY/XLP, breadth, McClellan, seasonality, turn of month, Santa rally, regular-session bars
+- [US Company Case Studies (13 more)](us/case-studies-us.md) — Meta, Tesla, JPMorgan, Berkshire, Visa, ExxonMobil, J&J, Eli Lilly, UnitedHealth, Walmart, P&G, Caterpillar, NextEra with 2015→2024 trends, drivers, lessons and India links (19 US companies with the global file). *Keywords:* case study, CAGR, Meta, Tesla, JPMorgan, Berkshire, Visa, Exxon, Lilly, GLP-1, UnitedHealth, Walmart, Flipkart, P&G, Caterpillar, NextEra
+- [Investing in the US from India](us/investing-from-india.md) — LRS $250k, TCS 20% above ₹10 lakh, platforms and GIFT City IFSC route, tax (LTCG > 24 months 12.5%, dividends 25% withholding, Form 67), Schedule FA, Black Money Act, FAST-DS 2026, US estate tax $60k, currency risk. *Keywords:* LRS, TCS, GIFT City, IFSC, GAP, W-8BEN, DTAA, Form 67, Schedule FA, FAST-DS, estate tax, 706-NA, USD/INR, UCITS
+- [Free US Data Sources](us/free-data-sources.md) — EDGAR APIs (10 req/s), FRED, Treasury, BLS/BEA, Nasdaq Trader, calendars, Cboe, OCC, FINRA, CFTC, Ken French; free-tier price APIs and licensing; plan for a US data-sync. *Keywords:* EDGAR, companyfacts, User-Agent, FRED API, Treasury yield curve, exchange_calendars, Nasdaq Trader, Cboe, OCC, FINRA short interest, COT, Alpaca, Finnhub, Tiingo, licensing
+
+## AI engineering (Part 11) — `ai/`
+Financial AI and quantitative engineering: 66 files with validated front matter, a source registry and a decision guide.
+Added 2026-12-12; older files were not moved or edited (new docs link to them). Start with the [AI index](ai/README.md);
+coding agents read [AGENT-INSTRUCTIONS](ai/AGENT-INSTRUCTIONS.md) first. Validate with `stock-market/bin/kb check`;
+`bin/kb catalog` writes [catalog.json](catalog.json) (metadata for every knowledge file, for RAG and filtering).
+- [AI Engineering Index and Decision Guide](ai/README.md) — All `ai/` files by folder, plus decision tables: which model, which LLM/agent approach, which library, validation minimums. *Keywords:* index, decision guide, which model, baselines
+- [Instructions for AI Coding Agents](ai/AGENT-INSTRUCTIONS.md) — 21 rules: inspect code, retrieve knowledge, avoid leakage, baselines first, costs, significance, tests, paper only, no unverified profit claims. *Keywords:* coding agents, leakage, baselines, DSR, definition of done
+- [Knowledge Metadata Schema](ai/METADATA-SCHEMA.md) — Front matter keys and enums, catalog records, chunk metadata, source registry fields, filtering examples. *Keywords:* metadata, front matter, catalog, RAG filters, source registry
+- [System Architecture (20 components)](ai/architecture/system-architecture.md) — Market data to retraining, mapped to existing `src/retcom_market` modules and targets. *Keywords:* architecture, components, data flow, risk engine, paper trading
+- [Agent Integration](ai/architecture/agent-integration.md) — How the leader and the 5 trader agents use AI knowledge; supervisor validation pipeline (never blind acceptance); conflict resolution. *Keywords:* supervisor, consensus, correlation discount, veto, evidence, HITL
+- [RAG Integration Plan](ai/architecture/rag-integration-plan.md) — Phased plan: golden set, Postgres + pgvector index, `kb search` tool, evaluation gate before agents use it. *Keywords:* RAG, pgvector, hybrid search, golden set, rollout
+- [Model Provider Integration](ai/llms/model-provider-integration.md) — Claude, OpenAI, Gemini, DeepSeek, Hugging Face, Ollama: SDKs, structured output, tools, verified 2026-12-12. *Keywords:* Claude, OpenAI, Gemini, DeepSeek, Ollama, structured output, model ids from config
+- [Python Library Guide](ai/libraries/python-library-guide.md) — 29 libraries with versions, licences, purpose and Retcom stance. *Keywords:* Polars, LightGBM, statsmodels, PyTorch, vectorbt, Backtrader, LangGraph, pgvector, licences
+- Folders: [foundations](ai/foundations/statistics-and-hypothesis-testing.md) · [machine-learning](ai/machine-learning/validation-and-leakage.md) · [deep-learning](ai/deep-learning/deep-time-series-forecasting.md) · [time-series](ai/time-series/garch-family.md) · [quant-finance](ai/quant-finance/signal-generation-and-ensembles.md) · [reinforcement-learning (experimental)](ai/reinforcement-learning/rl-for-trading.md) · [nlp](ai/nlp/news-relevance-credibility-and-event-signals.md) · [rag](ai/rag/rag-architecture.md) · [llms](ai/llms/prompting-structured-output-tool-calling.md) · [agentic-ai](ai/agentic-ai/orchestration-patterns.md) · [frameworks](ai/frameworks/framework-selection.md) · [mlops](ai/mlops/monitoring-drift-retraining-governance.md) · [trading-systems](ai/trading-systems/robustness-walk-forward-stress-monte-carlo.md) · [options-analytics](ai/options-analytics/pricing-greeks-and-volatility-surface.md) · [governance](ai/governance/regulation-licensing-and-authorization.md) — full list in the [AI index](ai/README.md).
+
 ## Verification notes and known gaps (review of 2026-12-04)
 - **Link check:** all internal links resolve. External links were checked automatically;
   `nseindia.com`, `investopedia.com`, `business-standard.com` and a few others block automated
@@ -329,7 +362,15 @@ Index format: **[title](file) — one-line description. *Keywords:* search terms
 - **Added in Part 8 (2026-12-05):** gap fill from a second topic outline (DeepSeek share): personal financial
   planning file; Securities Markets Code 2025 status; merchant bankers, rating agencies, other regulators;
   shareholder rights and IEPF; Coppock Curve.
+- **Added in Part 10 (2026-12-06):** `us/` — 14 files (parity map, India vs US, structure/regulation, accounts/margin/PDT,
+  hours/holidays, circuit breakers, indices/ETFs, history and crashes, options, futures/gamma, filings, US technicals,
+  13 company case studies, investing from India, free data sources). Time-sensitive US facts verified Dec 2026 (PDT
+  replacement, Section 31 fee, TAF, holidays 2026–27, overnight session, Russell semi-annual recon, LRS/TCS, FAST-DS).
+  Open: see [US parity map §C](us/US-PARITY-MAP.md) and the US items under "Still open".
 - **Still open:**
+  - US: final status of the Rule 610/612 tick-size and access-fee changes after Nov 2026; overnight-session launch
+    confirmation; LULD doubling rules at the close; FINRA Notice 26-10 text; LRS rules on options for residents;
+    case-study figures (fetch from EDGAR) **[Uncertain]**.
   - Cooling-off periods after the 3rd+ price-band flex (cut off in NSE PDF text) **[Uncertain]**.
   - SDF/MSF levels after Dec 2026 inferred from the corridor **[Uncertain]**.
   - Exact lot-size effective dates (Oct/Dec 2025) and STT on exercised options from Apr 2026.

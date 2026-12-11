@@ -22,6 +22,8 @@ dependencies = [
     "numpy==2.5.5",
     "polars==2.2.0",
     "pyarrow==26.0.1",
+    # History backfill: Screener Excel import (2026-12-07; reads via defusedxml)
+    "openpyxl==3.1.5",
 ]
 
 [project.optional-dependencies]

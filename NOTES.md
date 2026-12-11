@@ -71,26 +71,94 @@
 - 2026-12-06: strategy engine core `retcom_market.backtest` (stats, walk-forward + holdout lock, robustness gates);
   swing gates now include Gate 4/5 + anti-fake; `advisor change accept|reject`; CHANGELOG path absolute;
   advisor systemd timers enabled (PATH set); advisor holiday list 2026. 432 tests.
+- 2026-12-06: Part 10 (US market, PLAN 109–122; requested as "Part 8") done → knowledge/us/: 14 files (US-PARITY-MAP,
+  INDIA-VS-US, market structure/regulation, accounts/margin/PDT/shorting/T+1, hours/holidays (ET/IST, DST, 2026–27),
+  circuit breakers/LULD, indices/ETFs, history & crashes 1929–2026, options vs Indian F&O, futures/flow/GEX, filings &
+  US GAAP vs Ind AS, US technicals, 13 US case studies (19 US total), investing from India (LRS/TCS/GIFT/tax/estate tax),
+  free data sources). us-market.md + case-studies-global.md linked; README index (204 .md), 0 broken links.
+- 2026-12-07: Historical-data research + plan → `docs/data/HISTORICAL-DATA-REPORT.md` (no downloads/code/migrations). SmartAPI probe
+  (24 calls): 1D from 2000, 1m from Jan 2015 (indices) / Jan 2017 (stocks), prices back-adjusted, delisted tokens still served
+  (HDFC 1330), **responses capped at 8,000 rows → `backfill.py` 1m 30-day windows silently drop early bars (fix before backfill)**.
+  NSE ToU re-verified (no automated collection); NSE paid tariff 2026 recorded. Recommended: Parquet lake local + Timescale recent;
+  ~16 GB Parquet for the recommended scope.
+- 2026-12-07: PLAN-5-STYLES (5 strategies, user-approved) P1+P2: Angel One replaces Upstox (advisor daily stock/index
+  bars `advisor/data/angel.py`, option chain + IV `angel_options.py`, Angel fees default, broker_token = ANGEL_*);
+  Yahoo fundamentals → scorecard (`advisor data fundamentals`, weekly timer; pledge/auditor = unknown); candle parser
+  drops isolated bad rows; 1m windows 20 days + split on the 8,000-row cap; `md bulk` → Parquet (resumable `pq:` keys,
+  per-kind 1m start, stop 08:00) + nightly `retcom-md-bulk.timer` 20:45 IST. 455 tests.
+- 2026-12-07: PLAN-5-STYLES P3–P6: `retcom_market.strategies` (engine, synth options, walk-forward, 5 templates,
+  live scan → recommendations, CLI backtest/scan/fundamentals-history), migration 0004 `advisor.strategy_backtests`,
+  timers: intraday scan 09:46, eod scan inside retcom-md-bulk, weekly research Sat 10:00. 480 tests.
+- 2026-12-11: multi-agent advisor merged to main (commit 7c62f93): `retcom_market.agents`, 10 new templates, migration 0006 (needs 0005 committed), `claude/` agents+skills+guard hook, timers `deploy/retcom-agents-*`. Docs: ../docs/agents/.
+- 2026-12-12: AI engineering knowledge (Part 11) → `knowledge/ai/`: 66 docs with strict front matter in 17 folders (math, ML,
+  DL, time series, quant, RL [experimental], NLP, RAG, LLM APIs verified 2026-12-12, agents, LangChain/LangGraph, MLOps,
+  backtesting, options, governance, architecture, libraries) + AGENT-INSTRUCTIONS, METADATA-SCHEMA, source registry
+  (188 sources, honest verification status). Older 204 files untouched. New `retcom_market.kb` + `bin/kb check|catalog`
+  → `knowledge/catalog.json` (272 records); 64 tests; ruff + mypy clean. README Part 11 section added. Not committed.
 ## Next
-- Strategy library: `strategies/DATA-AUDIT.md` + `strategies/PLAN.md` written 2026-12-05, WAITING FOR APPROVAL
-  (decisions A1–A7 + data decisions in DATA-AUDIT §8). First task after approval: Task 0 (backtest engine = paper Phase 5).
-- Paper trading next: Phase 2 backend (paper schema + engine service), then Phases 3–6 + dry run.
-  Needs from you: stock-market/.env with ANGEL_API_KEY, ANGEL_CLIENT_CODE, ANGEL_PIN, ANGEL_TOTP_SECRET,
-  ANGEL_CLIENT_PUBLIC_IP, DATABASE_URL, REDIS_URL; then `alembic upgrade head` and
-  `python -m retcom_market.md check` (live [Verify] items). Gaps: PLAN.md 'Status notes'.
-- Advisor: (1) `.env`: DATABASE_URL (+ `alembic upgrade head`), UPSTOX_ACCESS_TOKEN (intraday/options; daily token).
-  (2) Fill NSE holiday list in `advisor/defaults/rules.toml`. (3) Load Nifty 200 CSV (universe is the 51-name seed).
-  (4) Install timers (how-to §1.3). (5) Evening manual imports (FII/DII, participant OI, deals, fundamentals).
-  (6) S1 pullback is negative OOS: review rules via `change propose` + backtest before relying on it.
-  (7) Not built yet: 60 s intraday watcher service (paper exits are checked at each scheduled run), SubagentStop
-  validation hook (CLI validates reports instead), `perf --by style`, snapshot ids on perf output, intraday I1–I5
-  scanner (needs broker bars). Calendar: US CPI (Dec) date missing from `news/defaults/calendar.toml`.
-- News sync: create `.env` with DATABASE_URL, `alembic upgrade head`, install `deploy/retcom-news.service` (not done:
-  needs your DB credentials). Monthly: review `news/defaults/calendar.toml` (tentative dates, FY28 RBI MPC dates,
-  next Union Budget). Load full NSE symbol list into a CSV for wider symbol tagging. NSE/BSE announcements stay off until
-  an allowed access method exists. Calibrate impact rules on stored data (playbook §2/§7).
+- Commit 0005_hist_schema.py soon: committed 0006 (multi-agent) has down_revision 0005.
+- Knowledge task: dated Indian charges before 2020-07 (longer backtests, long-term Gate 4).
+- Let the nightly bulk finish (daily, then 1m); then check Saturday's research reports in Paper Trading.
+- Daily bulk run of 2026-12-07 was stopped by low memory (machine 6.7 GB); it resumes nightly.
+- Historical data (report §8): user decisions pending — Fyers Prime for expired F&O (≈₹589/mo), Screener Premium for fundamentals,
+  manual NSE exports, 1m universe (Nifty 500 vs all), production copy. Then Phase 0 (fix 1m window ≤21 sessions + 8000-row split,
+  `hist` schema, lake writer, daily master snapshots, `data/lake/` in .gitignore) → Phase 1 SmartAPI backfill. Update DATA-AUDIT §2 [Verify] items from the probe.
+- US knowledge gaps (knowledge/us/US-PARITY-MAP.md §C): US macro/Fed/Treasury file, GICS sector guides, US playbooks
+  (after US backtests), fetch case-study series from EDGAR; re-check [Uncertain] US items (Rule 610/612 after Nov 2026,
+  overnight-session launch, LULD close doubling, FINRA Notice 26-10, LRS + options). US data-sync = future feature.
+- Status check 2026-12-07: .env complete (stock-market + backend); services running (api, paper, ui, md, news);
+  advisor + md-master timers enabled; tests 432 pass / 18 skipped (DB tests), backend 146, frontend tsc + 23 tests; ruff + mypy clean.
+- Strategy library (strategies/PLAN.md, APPROVED 2026-12-05, all defaults): Task 0 partly done (`retcom_market.backtest`:
+  stats, walk-forward + holdout lock, gates). Still to build: Strategy protocol/Intent/templates (`strategy/`), event-driven
+  backtester on `sim` + Parquet, batch runner, Stage A screen, random-entry benchmark, 1m roll-ups (3m/10m/30m/1h),
+  point-in-time stores (membership, corp actions, fundamentals, VIX). Then Task 0.3 live probes → update DATA-AUDIT.md,
+  Task 3 history download (DB today: 1m only since 30 Nov 2026, 1D ~1 year for ~16 symbols), Tasks 4–9.
+  Data decisions in DATA-AUDIT §8 still open (paid F&O history, NSE bhavcopy, fundamentals source, membership files).
+- Advisor: intraday runs skip ("no broker token") because the gate checks UPSTOX_ACCESS_TOKEN — switch it to the
+  Angel md feed now that SmartAPI is live. Premarket timer missed 7 Dec (machine off at 08:15; check Persistent=).
+  Still open: Nifty 200 CSV (universe = 51-name seed), evening manual imports (FII/DII, participant OI, deals,
+  fundamentals), S1 pullback negative OOS, `perf --by style`, intraday I1–I5 scanner, US CPI (Dec) date in calendar.toml.
+- Paper trading (backend/docs/paper-trading/PLAN.md): [Verify] items in SMARTAPI-NOTES (10 left) not run; margin
+  calibration job; tax-estimate report; Timescale continuous aggregates + EOD reconcile; Phase 6 deployments/promotion;
+  full market-hours E2E + HOW-TO-RUN. PLAN.md boxes for Phase 5 are stale (engine core exists).
+- News: retcom-news fails once at boot when the DB is not up yet (restarts fine) — add After/Wants on docker or a retry.
+  Monthly: review `news/defaults/calendar.toml`. Load full NSE symbol list for tagging. NSE/BSE announcements stay off.
 - (Public launch only — personal use for now) Decide legal model before public suggestions: RA registration / partner RA / education-only
   (see `knowledge/08-behaviour-and-compliance/sebi-ra-ia-compliance.md`); confirm with counsel.
 - Open knowledge gaps: `knowledge/README.md` → "Still open" and `knowledge/GAP-ANALYSIS.md` section F
   (own Indian backtests, MF selection depth, seasonality, ESG/BRSR, [Uncertain] CAS/tax-section/F&O-dividend facts).
 - Holdings field names [Uncertain] (docs page client-rendered): confirm on the first live poll (`skipped` count).
+- 2026-12-07: 15-year backfill plan written → docs/data/BACKFILL-15Y-PLAN.md (checked DeepSeek + Claude-doc reports;
+  probe: no SmartAPI intraday before 2017 stocks / 2015 indices at any timeframe). Approved (all defaults D1–D7).
+- 2026-12-08: Day 0 built → `src/retcom_market/hist/` (schema `hist`, migration 0005 applied; resumable night runner,
+  15-night schedule, COPY-based writes, 5m/15m/1h roll-up tables + 3m/10m/30m/1w/1mo views, importers for NSE corp
+  actions / niftyindices list / Screener xlsx, daily top-up after night 15, morning report reports/backfill/).
+  Timer `retcom-hist-backfill` (20:50 IST) installed + enabled. `md bulk` now uses the shared Redis limiter.
+  Continuous aggregates rejected (refresh ~18 s/year on tiny data). openpyxl 3.1.5 added (pip-audit clean).
+  36 hist tests; full suite 533+ pass; ruff + mypy strict clean. Runbook: docs/data/BACKFILL-15Y-PLAN.md §8.
+  Next: daily session "backfill day N" (read report, fix failures, import inbox files).
+- 2026-12-09: Nights 1-2 cut by PC shutdowns (16 min + 3 min; 84/3,444 night-1 jobs done). Timer now also runs
+  weekdays 16:10-19:20, weekends from 08:05, and 5 min after boot; clean SIGTERM stop + report; jobs interrupted 4x
+  → failed (no blocking). Reports: reports/backfill/<date>_<HHMM>.md. 37 hist tests. Advisor still uses a per-process
+  SmartAPI limiter (quiet window 19:20-20:30 avoids overlap). Next: user drops inbox files; daily review.
+- 2026-12-09: User decision: no timer. Backfill = 15 manual chunks (`python -m retcom_market.hist chunk --expect N`),
+  one per user "continue". Timer + unit files removed. Chunk 1 (old night 1) resumes at 84/3,444 jobs.
+- 2026-12-09: FYERS compatibility check → docs/data/FYERS-COMPATIBILITY.md (analysis only, no code/schema/backfill changes).
+  Verdict: technically fits (adapter + source/provenance columns), but FYERS API terms §11/§12 restrict charting/paper
+  trading/building databases → need FYERS written consent. FYERS adds only expired F&O (Oct 2018+, OI/Greeks); Angel is
+  deeper for equity/index candles; neither has fundamentals. Prime ₹499+GST/month, waitlist-only. Sample test skipped
+  (no FYERS account; .env not readable). Next (user): decide; if yes → FYERS account + API app + keys in .env → free overlap
+  test (§3) → email FYERS for consent → then design approval for schema additions (§4.3). Independent: backtest reader
+  still reads md-bulk Parquet, not `hist` (issue #11).
+- 2026-12-09: Free sources for the 3 gaps → docs/data/FREE-GAP-SOURCES.md. Probe (8 read-only calls): **SmartAPI stock 1m
+  starts 3 Oct 2016** (Aug/Sep 2016 empty) but `INTRADAY_START["EQ"]` = 2017-01-01 → Oct–Dec 2016 free and unplanned.
+  Jan–Sep 2016 stock 1m: only a Kaggle copy of unclear origin (default: don't use). Expired F&O 2016–Oct 2018 intraday: no
+  free source → option: bhavcopy-calibrated synthetic minutes. Fundamentals: annual via Screener manual; quarterly via
+  Upstox Fundamentals API (free, ~4–5 y, unverified); 2016–2021 quarterly only by hand. Next (user decisions, report §4):
+  add Oct–Dec 2016 after chunk 15; Upstox account + depth test; first Screener file; synthetic F&O yes/no; Kaggle yes/no.
+- AI knowledge (`knowledge/ai/`, all `status: draft`): human review, then set `status: reviewed`. Read in full before relying on:
+  SEBI Reg. 16C text, NSE circular 85/2026, SEBI AI cyber advisory; SEBI final AI/ML guidelines still pending (re-check by
+  2027-03). Unverified: Gemini generateContent config keys, DeepSeek JSON/tool-calling docs. LLM/framework docs review_by
+  2027-03-12. Run `bin/kb check` after every knowledge edit and `bin/kb catalog` before RAG ingestion.
+- RAG plan (`knowledge/ai/architecture/rag-integration-plan.md`): Phase 1 golden set → Phase 2 pgvector index (check the
+  extension on the deployed Postgres) → `kb search` → evaluate vs grep before agents use it. Not started.

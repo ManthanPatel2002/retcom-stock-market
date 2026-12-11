@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Wrapper: stock-market/bin/kb check|catalog (knowledge base validation and catalog.json)
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec "$here/.venv/bin/python" -m retcom_market.kb "$@"

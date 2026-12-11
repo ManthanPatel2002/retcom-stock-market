@@ -158,7 +158,10 @@ async def cmd_bulk(s: MdSettings, a: argparse.Namespace) -> int:
     from retcom_market.md import bulk
 
     eng = _engine(s)
-    c = _client(s)
+    # Shared Redis budget: the history backfill (retcom_market.hist) and the live service call the
+    # same Angel account, and Angel's limits are per client code (ratelimit.py docstring).
+    redis = _redis(s)
+    c = _client(s, redis)
     now = datetime.now(UTC)
     start = datetime.fromisoformat(a.since).replace(tzinfo=UTC)
     jobs = bulk.universe(eng)
@@ -180,6 +183,7 @@ async def cmd_bulk(s: MdSettings, a: argparse.Namespace) -> int:
         )
     finally:
         await c.close()
+        await redis.aclose()
     print(
         f"bulk {a.interval}: {len(r.done)}/{len(jobs)} done, {len(r.failed)} failed, "
         f"{r.candles} candles, stopped_at_deadline={r.stopped_at_deadline}"

@@ -122,9 +122,7 @@ def downgrade() -> None:
     for old, new in STATUS_MAP.items():
         bind.execute(vers.update().where(vers.c.status == new).values(status=old))
     bind.execute(
-        vers.update()
-        .where(vers.c.status.in_(("candidate", "backtested")))
-        .values(status="retired")
+        vers.update().where(vers.c.status.in_(("candidate", "backtested"))).values(status="retired")
     )
     for t in reversed(NEW_TABLES):
         t.__table__.drop(bind=bind, checkfirst=True)  # type: ignore[attr-defined]

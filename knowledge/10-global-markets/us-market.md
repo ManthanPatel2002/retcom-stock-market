@@ -11,6 +11,11 @@ Benchmarks: **S&P 500**, **Dow Jones Industrial Average**, **Nasdaq-100/Composit
 US 10-year yields and the S&P 500's overnight move drive India's next-day opening (see
 [global factors](global-factors-india.md)).
 
+**Deep dive (Part 10, Dec 2026):** the [`us/` folder](../us/US-PARITY-MAP.md) covers US market structure,
+hours/holidays, circuit breakers, indices/ETFs, history and crashes, options, futures/gamma, filings,
+technical analysis, 13 more company case studies, investing from India, free data sources and
+[India vs US](../us/INDIA-VS-US.md).
+
 ## Detailed explanation
 
 ### History (last ~100 years)
@@ -44,12 +49,12 @@ US 10-year yields and the S&P 500's overnight move drive India's next-day openin
 | Settlement | T+1 (since 28 May 2024) |
 | Market-wide circuit breakers (S&P 500) | Level 1 −7% and Level 2 −13%: 15-min halt if before 15:25 ET; Level 3 −20%: closed for the day |
 | Single stocks | Limit Up–Limit Down bands (5%/10%/20% by price tier), 5-min pauses |
-| Pattern day trader | ≥ 4 day trades in 5 days in a margin account → min equity $25,000 (FINRA reform proposed 2025 **[Uncertain — check status]**) |
+| Pattern day trader | Old rule (≥ 4 day trades in 5 days → $25,000 minimum) replaced by intraday margin standards from 4 Jun 2026; firms may keep the old rule until 20 Oct 2027 — see [accounts and margin](../us/accounts-margin-shorting-settlement.md) |
 | Margin | Reg T 50% initial; 25% maintenance (FINRA) |
 | Short selling | Allowed; Reg SHO locate rule; alternative uptick rule after 10% fall |
 | Disclosure | 10-K (annual), 10-Q (quarterly), 8-K (events); 13F holdings for managers > $100m (45 days after quarter) |
 | Options | Daily expiries on SPX/SPY; American-style stock options; 0DTE share of SPX volume large |
-| Indian investors | LRS limit US$250,000 per year (RBI); TCS on remittances; US dividends taxed 25% withholding under DTAA |
+| Indian investors | LRS limit US$250,000 per year (RBI); TCS 20% above ₹10 lakh a year; US dividends taxed 25% withholding under DTAA — see [investing from India](../us/investing-from-india.md) |
 
 ### Indices
 - **S&P 500**: 500 large caps, float-adjusted market cap, committee-selected (profitability rule).

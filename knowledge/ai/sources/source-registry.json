@@ -1,0 +1,3493 @@
+{
+ "schema_version": "1.0",
+ "generated": "2026-12-12",
+ "notes": "One entry per source. Knowledge docs cite these ids in their front matter `sources:` list. verification says exactly what was checked; 'citation-not-rechecked' means the reference is well known but was not re-fetched in this pass. Never ingest full text of copyrighted sources; link and summarise.",
+ "sources": [
+  {
+   "id": "arxiv-1307.5336",
+   "title": "Good Debt or Bad Debt: Detecting Semantic Orientations in Economic Texts",
+   "authors": "Pekka Malo et al.",
+   "publisher": "JASIST 2014 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1307.5336",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2013-07-19",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "financial-phrasebank",
+    "financial-sentiment"
+   ]
+  },
+  {
+   "id": "arxiv-1312.5602",
+   "title": "Playing Atari with Deep Reinforcement Learning",
+   "authors": "Volodymyr Mnih et al.",
+   "publisher": "NIPS 2013 Deep Learning Workshop; journal version Nature 2015",
+   "url": "https://arxiv.org/abs/1312.5602",
+   "source_type": "research-paper",
+   "peer_review": "workshop",
+   "published": "2013-12-19",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "dqn",
+    "reinforcement-learning"
+   ]
+  },
+  {
+   "id": "arxiv-1312.6114",
+   "title": "Auto-Encoding Variational Bayes",
+   "authors": "Diederik P Kingma et al.",
+   "publisher": "ICLR 2014 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1312.6114",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2013-12-20",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "vae",
+    "autoencoders"
+   ]
+  },
+  {
+   "id": "arxiv-1406.1078",
+   "title": "Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation",
+   "authors": "Kyunghyun Cho et al.",
+   "publisher": "EMNLP 2014 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1406.1078",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2014-06-03",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "gru",
+    "sequence-models"
+   ]
+  },
+  {
+   "id": "arxiv-1412.6980",
+   "title": "Adam: A Method for Stochastic Optimization",
+   "authors": "Diederik P. Kingma et al.",
+   "publisher": "ICLR 2015 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1412.6980",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2014-12-22",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "adam",
+    "optimization"
+   ]
+  },
+  {
+   "id": "arxiv-1509.02971",
+   "title": "Continuous control with deep reinforcement learning",
+   "authors": "Timothy P. Lillicrap et al.",
+   "publisher": "ICLR 2016 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1509.02971",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2015-09-09",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "ddpg",
+    "reinforcement-learning"
+   ]
+  },
+  {
+   "id": "arxiv-1512.03385",
+   "title": "Deep Residual Learning for Image Recognition",
+   "authors": "Kaiming He et al.",
+   "publisher": "CVPR 2016 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1512.03385",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2015-12-10",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "resnet",
+    "cnn"
+   ]
+  },
+  {
+   "id": "arxiv-1602.01783",
+   "title": "Asynchronous Methods for Deep Reinforcement Learning",
+   "authors": "Volodymyr Mnih et al.",
+   "publisher": "ICML 2016 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1602.01783",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2016-02-04",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "a3c",
+    "a2c",
+    "reinforcement-learning"
+   ]
+  },
+  {
+   "id": "arxiv-1603.02754",
+   "title": "XGBoost: A Scalable Tree Boosting System",
+   "authors": "Tianqi Chen et al.",
+   "publisher": "KDD 2016 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1603.02754",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2016-03-09",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "xgboost",
+    "gradient-boosting"
+   ]
+  },
+  {
+   "id": "arxiv-1603.09320",
+   "title": "Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs",
+   "authors": "Yu. A. Malkov et al.",
+   "publisher": "IEEE TPAMI 2018 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1603.09320",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2016-03-30",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "hnsw",
+    "vector-search"
+   ]
+  },
+  {
+   "id": "arxiv-1609.02907",
+   "title": "Semi-Supervised Classification with Graph Convolutional Networks",
+   "authors": "Thomas N. Kipf et al.",
+   "publisher": "ICLR 2017 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1609.02907",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2016-09-09",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "gcn",
+    "gnn"
+   ]
+  },
+  {
+   "id": "arxiv-1704.04110",
+   "title": "DeepAR: Probabilistic Forecasting with Autoregressive Recurrent Networks",
+   "authors": "David Salinas et al.",
+   "publisher": "International Journal of Forecasting 2020 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1704.04110",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2017-04-13",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "deepar",
+    "forecasting"
+   ]
+  },
+  {
+   "id": "arxiv-1705.07874",
+   "title": "A Unified Approach to Interpreting Model Predictions",
+   "authors": "Scott Lundberg et al.",
+   "publisher": "NeurIPS 2017 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1705.07874",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2017-05-22",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "shap",
+    "explainability"
+   ]
+  },
+  {
+   "id": "arxiv-1705.10528",
+   "title": "Constrained Policy Optimization",
+   "authors": "Joshua Achiam et al.",
+   "publisher": "ICML 2017 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1705.10528",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2017-05-30",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "constrained-rl"
+   ]
+  },
+  {
+   "id": "arxiv-1706.03762",
+   "title": "Attention Is All You Need",
+   "authors": "Ashish Vaswani et al.",
+   "publisher": "NeurIPS 2017 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1706.03762",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2017-06-12",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "transformers",
+    "attention"
+   ]
+  },
+  {
+   "id": "arxiv-1706.04599",
+   "title": "On Calibration of Modern Neural Networks",
+   "authors": "Chuan Guo et al.",
+   "publisher": "ICML 2017 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1706.04599",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2017-06-14",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "calibration"
+   ]
+  },
+  {
+   "id": "arxiv-1706.09516",
+   "title": "CatBoost: unbiased boosting with categorical features",
+   "authors": "Liudmila Prokhorenkova et al.",
+   "publisher": "NeurIPS 2018 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1706.09516",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2017-06-28",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "catboost",
+    "gradient-boosting"
+   ]
+  },
+  {
+   "id": "arxiv-1707.06347",
+   "title": "Proximal Policy Optimization Algorithms",
+   "authors": "John Schulman et al.",
+   "publisher": "arXiv preprint (not peer-reviewed; widely replicated)",
+   "url": "https://arxiv.org/abs/1707.06347",
+   "source_type": "research-paper",
+   "peer_review": "not-peer-reviewed",
+   "published": "2017-07-20",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "ppo",
+    "reinforcement-learning"
+   ]
+  },
+  {
+   "id": "arxiv-1710.10903",
+   "title": "Graph Attention Networks",
+   "authors": "Petar Veličković et al.",
+   "publisher": "ICLR 2018 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1710.10903",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2017-10-30",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "gat",
+    "gnn"
+   ]
+  },
+  {
+   "id": "arxiv-1801.01290",
+   "title": "Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor",
+   "authors": "Tuomas Haarnoja et al.",
+   "publisher": "ICML 2018 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1801.01290",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2018-01-04",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "sac",
+    "reinforcement-learning"
+   ]
+  },
+  {
+   "id": "arxiv-1802.09477",
+   "title": "Addressing Function Approximation Error in Actor-Critic Methods",
+   "authors": "Scott Fujimoto et al.",
+   "publisher": "ICML 2018 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1802.09477",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2018-02-26",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "td3",
+    "reinforcement-learning"
+   ]
+  },
+  {
+   "id": "arxiv-1803.01271",
+   "title": "An Empirical Evaluation of Generic Convolutional and Recurrent Networks for Sequence Modeling",
+   "authors": "Shaojie Bai et al.",
+   "publisher": "arXiv preprint (not peer-reviewed)",
+   "url": "https://arxiv.org/abs/1803.01271",
+   "source_type": "research-paper",
+   "peer_review": "not-peer-reviewed",
+   "published": "2018-03-04",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "tcn",
+    "sequence-models"
+   ]
+  },
+  {
+   "id": "arxiv-1810.04805",
+   "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+   "authors": "Jacob Devlin et al.",
+   "publisher": "NAACL 2019 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1810.04805",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2018-10-11",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "bert",
+    "nlp"
+   ]
+  },
+  {
+   "id": "arxiv-1901.04085",
+   "title": "Passage Re-ranking with BERT",
+   "authors": "Rodrigo Nogueira et al.",
+   "publisher": "arXiv preprint (not peer-reviewed)",
+   "url": "https://arxiv.org/abs/1901.04085",
+   "source_type": "research-paper",
+   "peer_review": "not-peer-reviewed",
+   "published": "2019-01-13",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "reranking",
+    "cross-encoder"
+   ]
+  },
+  {
+   "id": "arxiv-1905.10437",
+   "title": "N-BEATS: Neural basis expansion analysis for interpretable time series forecasting",
+   "authors": "Boris N. Oreshkin et al.",
+   "publisher": "ICLR 2020 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1905.10437",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2019-05-24",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "n-beats",
+    "forecasting"
+   ]
+  },
+  {
+   "id": "arxiv-1908.10063",
+   "title": "FinBERT: Financial Sentiment Analysis with Pre-trained Language Models",
+   "authors": "Dogu Araci",
+   "publisher": "MSc thesis + arXiv preprint (not peer-reviewed)",
+   "url": "https://arxiv.org/abs/1908.10063",
+   "source_type": "research-paper",
+   "peer_review": "not-peer-reviewed",
+   "published": "2019-08-27",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "finbert",
+    "financial-nlp"
+   ]
+  },
+  {
+   "id": "arxiv-1908.10084",
+   "title": "Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks",
+   "authors": "Nils Reimers et al.",
+   "publisher": "EMNLP 2019 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1908.10084",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2019-08-27",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "sentence-embeddings"
+   ]
+  },
+  {
+   "id": "arxiv-1912.09363",
+   "title": "Temporal Fusion Transformers for Interpretable Multi-horizon Time Series Forecasting",
+   "authors": "Bryan Lim et al.",
+   "publisher": "International Journal of Forecasting 2021 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/1912.09363",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2019-12-19",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "tft",
+    "forecasting"
+   ]
+  },
+  {
+   "id": "arxiv-2004.12832",
+   "title": "ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction over BERT",
+   "authors": "Omar Khattab et al.",
+   "publisher": "SIGIR 2020 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2004.12832",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2020-04-27",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "colbert",
+    "late-interaction",
+    "retrieval"
+   ]
+  },
+  {
+   "id": "arxiv-2005.01643",
+   "title": "Offline Reinforcement Learning: Tutorial, Review, and Perspectives on Open Problems",
+   "authors": "Sergey Levine et al.",
+   "publisher": "arXiv tutorial/review (not peer-reviewed)",
+   "url": "https://arxiv.org/abs/2005.01643",
+   "source_type": "research-paper",
+   "peer_review": "not-peer-reviewed",
+   "published": "2020-05-04",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "offline-rl"
+   ]
+  },
+  {
+   "id": "arxiv-2005.11401",
+   "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+   "authors": "Patrick Lewis et al.",
+   "publisher": "NeurIPS 2020 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2005.11401",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2020-05-22",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "rag"
+   ]
+  },
+  {
+   "id": "arxiv-2011.09607",
+   "title": "FinRL: A Deep Reinforcement Learning Library for Automated Stock Trading in Quantitative Finance",
+   "authors": "Xiao-Yang Liu et al.",
+   "publisher": "NeurIPS 2020 Deep RL Workshop (workshop paper)",
+   "url": "https://arxiv.org/abs/2011.09607",
+   "source_type": "research-paper",
+   "peer_review": "workshop",
+   "published": "2020-11-19",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "finrl",
+    "reinforcement-learning"
+   ]
+  },
+  {
+   "id": "arxiv-2106.09685",
+   "title": "LoRA: Low-Rank Adaptation of Large Language Models",
+   "authors": "Edward J. Hu et al.",
+   "publisher": "ICLR 2022 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2106.09685",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2021-06-17",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "lora",
+    "fine-tuning"
+   ]
+  },
+  {
+   "id": "arxiv-2107.07511",
+   "title": "A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification",
+   "authors": "Anastasios N. Angelopoulos et al.",
+   "publisher": "Foundations and Trends in ML 2023 (peer-reviewed tutorial)",
+   "url": "https://arxiv.org/abs/2107.07511",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2021-07-15",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "conformal-prediction",
+    "uncertainty"
+   ]
+  },
+  {
+   "id": "arxiv-2201.11903",
+   "title": "Chain-of-Thought Prompting Elicits Reasoning in Large Language Models",
+   "authors": "Jason Wei et al.",
+   "publisher": "NeurIPS 2022 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2201.11903",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2022-01-28",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "chain-of-thought",
+    "prompting"
+   ]
+  },
+  {
+   "id": "arxiv-2201.12886",
+   "title": "N-HiTS: Neural Hierarchical Interpolation for Time Series Forecasting",
+   "authors": "Cristian Challu et al.",
+   "publisher": "AAAI 2023 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2201.12886",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2022-01-30",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "n-hits",
+    "forecasting"
+   ]
+  },
+  {
+   "id": "arxiv-2205.13504",
+   "title": "Are Transformers Effective for Time Series Forecasting?",
+   "authors": "Ailing Zeng et al.",
+   "publisher": "AAAI 2023 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2205.13504",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2022-05-26",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "dlinear",
+    "forecasting",
+    "baselines"
+   ]
+  },
+  {
+   "id": "arxiv-2210.03629",
+   "title": "ReAct: Synergizing Reasoning and Acting in Language Models",
+   "authors": "Shunyu Yao et al.",
+   "publisher": "ICLR 2023 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2210.03629",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2022-10-06",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "react",
+    "agents"
+   ]
+  },
+  {
+   "id": "arxiv-2210.07316",
+   "title": "MTEB: Massive Text Embedding Benchmark",
+   "authors": "Niklas Muennighoff et al.",
+   "publisher": "EACL 2023 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2210.07316",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2022-10-13",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "mteb",
+    "embeddings"
+   ]
+  },
+  {
+   "id": "arxiv-2211.14730",
+   "title": "A Time Series is Worth 64 Words: Long-term Forecasting with Transformers",
+   "authors": "Yuqi Nie et al.",
+   "publisher": "ICLR 2023 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2211.14730",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2022-11-27",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "patchtst",
+    "forecasting"
+   ]
+  },
+  {
+   "id": "arxiv-2212.10496",
+   "title": "Precise Zero-Shot Dense Retrieval without Relevance Labels",
+   "authors": "Luyu Gao et al.",
+   "publisher": "ACL 2023 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2212.10496",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2022-12-20",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "hyde",
+    "query-rewriting"
+   ]
+  },
+  {
+   "id": "arxiv-2303.11366",
+   "title": "Reflexion: Language Agents with Verbal Reinforcement Learning",
+   "authors": "Noah Shinn et al.",
+   "publisher": "NeurIPS 2023 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2303.11366",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2023-03-20",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "reflexion",
+    "agents"
+   ]
+  },
+  {
+   "id": "arxiv-2303.17564",
+   "title": "BloombergGPT: A Large Language Model for Finance",
+   "authors": "Shijie Wu et al.",
+   "publisher": "arXiv preprint (not peer-reviewed)",
+   "url": "https://arxiv.org/abs/2303.17564",
+   "source_type": "research-paper",
+   "peer_review": "not-peer-reviewed",
+   "published": "2023-03-30",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "financial-llm"
+   ]
+  },
+  {
+   "id": "arxiv-2305.14314",
+   "title": "QLoRA: Efficient Finetuning of Quantized LLMs",
+   "authors": "Tim Dettmers et al.",
+   "publisher": "NeurIPS 2023 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2305.14314",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2023-05-23",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "qlora",
+    "fine-tuning"
+   ]
+  },
+  {
+   "id": "arxiv-2306.06031",
+   "title": "FinGPT: Open-Source Financial Large Language Models",
+   "authors": "Hongyang Yang et al.",
+   "publisher": "IJCAI 2023 FinLLM Symposium (workshop)",
+   "url": "https://arxiv.org/abs/2306.06031",
+   "source_type": "research-paper",
+   "peer_review": "workshop",
+   "published": "2023-06-09",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "financial-llm"
+   ]
+  },
+  {
+   "id": "arxiv-2307.03172",
+   "title": "Lost in the Middle: How Language Models Use Long Contexts",
+   "authors": "Nelson F. Liu et al.",
+   "publisher": "TACL 2024 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2307.03172",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2023-07-06",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "long-context",
+    "rag"
+   ]
+  },
+  {
+   "id": "arxiv-2309.15217",
+   "title": "Ragas: Automated Evaluation of Retrieval Augmented Generation",
+   "authors": "Shahul Es et al.",
+   "publisher": "EACL 2024 demo track (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2309.15217",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2023-09-26",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "rag-evaluation",
+    "ragas"
+   ]
+  },
+  {
+   "id": "arxiv-2310.10688",
+   "title": "A decoder-only foundation model for time-series forecasting",
+   "authors": "Abhimanyu Das et al.",
+   "publisher": "ICML 2024 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2310.10688",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2023-10-14",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "timesfm",
+    "time-series-foundation-models"
+   ]
+  },
+  {
+   "id": "arxiv-2310.11511",
+   "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+   "authors": "Akari Asai et al.",
+   "publisher": "ICLR 2024 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2310.11511",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2023-10-17",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "self-rag"
+   ]
+  },
+  {
+   "id": "arxiv-2401.08281",
+   "title": "The Faiss library",
+   "authors": "Matthijs Douze et al.",
+   "publisher": "arXiv preprint (not peer-reviewed)",
+   "url": "https://arxiv.org/abs/2401.08281",
+   "source_type": "research-paper",
+   "peer_review": "not-peer-reviewed",
+   "published": "2024-01-16",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "faiss",
+    "vector-search"
+   ]
+  },
+  {
+   "id": "arxiv-2401.15884",
+   "title": "Corrective Retrieval Augmented Generation",
+   "authors": "Shi-Qi Yan et al.",
+   "publisher": "arXiv preprint (not peer-reviewed)",
+   "url": "https://arxiv.org/abs/2401.15884",
+   "source_type": "research-paper",
+   "peer_review": "not-peer-reviewed",
+   "published": "2024-01-29",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "corrective-rag"
+   ]
+  },
+  {
+   "id": "arxiv-2403.07815",
+   "title": "Chronos: Learning the Language of Time Series",
+   "authors": "Abdul Fatir Ansari et al.",
+   "publisher": "TMLR 2024 (peer-reviewed)",
+   "url": "https://arxiv.org/abs/2403.07815",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2024-03-12",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "high",
+   "topics": [
+    "chronos",
+    "time-series-foundation-models"
+   ]
+  },
+  {
+   "id": "arxiv-2404.16130",
+   "title": "From Local to Global: A Graph RAG Approach to Query-Focused Summarization",
+   "authors": "Darren Edge et al.",
+   "publisher": "arXiv preprint (not peer-reviewed)",
+   "url": "https://arxiv.org/abs/2404.16130",
+   "source_type": "research-paper",
+   "peer_review": "not-peer-reviewed",
+   "published": "2024-04-24",
+   "version": "arXiv latest",
+   "retrieved": "2026-12-12",
+   "verification": "arxiv-api-checked (id, title, first author, date)",
+   "license": "arXiv non-exclusive distribution licence or CC (per paper); cite, do not copy text",
+   "reliability": "medium",
+   "topics": [
+    "graph-rag"
+   ]
+  },
+  {
+   "id": "blog-anthropic-effective-agents",
+   "title": "Building effective agents",
+   "authors": "",
+   "publisher": "Anthropic",
+   "url": "https://www.anthropic.com/engineering/building-effective-agents",
+   "source_type": "vendor-engineering-blog",
+   "peer_review": "n/a",
+   "published": "2024-12-19",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "medium",
+   "topics": [
+    "agents",
+    "workflows"
+   ]
+  },
+  {
+   "id": "book-afml",
+   "title": "Advances in Financial Machine Learning",
+   "authors": "M. Lopez de Prado",
+   "publisher": "M. Lopez de Prado",
+   "url": "https://www.wiley.com/en-us/Advances+in+Financial+Machine+Learning-p-9781119482086",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2018",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Commercial book; cite only",
+   "reliability": "high",
+   "topics": [
+    "purged-cv",
+    "labelling",
+    "financial-ml"
+   ]
+  },
+  {
+   "id": "book-bda3",
+   "title": "Bayesian Data Analysis (3rd ed.)",
+   "authors": "Gelman et al.",
+   "publisher": "Gelman et al.",
+   "url": "https://sites.stat.columbia.edu/gelman/book/",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2013",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Free PDF from authors",
+   "reliability": "high",
+   "topics": [
+    "bayesian"
+   ]
+  },
+  {
+   "id": "book-boyd-cvx",
+   "title": "Convex Optimization",
+   "authors": "Boyd, Vandenberghe",
+   "publisher": "Boyd, Vandenberghe",
+   "url": "https://web.stanford.edu/~boyd/cvxbook/",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2004",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Free PDF from authors",
+   "reliability": "high",
+   "topics": [
+    "optimization"
+   ]
+  },
+  {
+   "id": "book-cover-thomas",
+   "title": "Elements of Information Theory (2nd ed.)",
+   "authors": "Cover, Thomas",
+   "publisher": "Cover, Thomas",
+   "url": "https://onlinelibrary.wiley.com/doi/book/10.1002/047174882X",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2006",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Commercial book; cite only",
+   "reliability": "high",
+   "topics": [
+    "information-theory"
+   ]
+  },
+  {
+   "id": "book-dlbook",
+   "title": "Deep Learning",
+   "authors": "Goodfellow, Bengio, Courville",
+   "publisher": "Goodfellow, Bengio, Courville",
+   "url": "https://www.deeplearningbook.org/",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2016",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Free online",
+   "reliability": "high",
+   "topics": [
+    "deep-learning"
+   ]
+  },
+  {
+   "id": "book-durbin-koopman",
+   "title": "Time Series Analysis by State Space Methods (2nd ed.)",
+   "authors": "Durbin, Koopman",
+   "publisher": "Durbin, Koopman",
+   "url": "https://doi.org/10.1093/acprof:oso/9780199641178.001.0001",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2012",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Commercial book; cite only",
+   "reliability": "high",
+   "topics": [
+    "state-space",
+    "kalman"
+   ]
+  },
+  {
+   "id": "book-esl",
+   "title": "The Elements of Statistical Learning (2nd ed.)",
+   "authors": "Hastie, Tibshirani, Friedman",
+   "publisher": "Hastie, Tibshirani, Friedman",
+   "url": "https://hastie.su.domains/ElemStatLearn/",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2009",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Free PDF from authors",
+   "reliability": "high",
+   "topics": [
+    "machine-learning"
+   ]
+  },
+  {
+   "id": "book-fpp3",
+   "title": "Forecasting: Principles and Practice (3rd ed.)",
+   "authors": "Hyndman, Athanasopoulos",
+   "publisher": "Hyndman, Athanasopoulos",
+   "url": "https://otexts.com/fpp3/",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2021",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Free online (OTexts)",
+   "reliability": "high",
+   "topics": [
+    "forecasting",
+    "arima"
+   ]
+  },
+  {
+   "id": "book-hull",
+   "title": "Options, Futures, and Other Derivatives",
+   "authors": "J. Hull",
+   "publisher": "J. Hull",
+   "url": "https://www.pearson.com/",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2021",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Commercial book; cite only",
+   "reliability": "high",
+   "topics": [
+    "options"
+   ]
+  },
+  {
+   "id": "book-ir-manning",
+   "title": "Introduction to Information Retrieval",
+   "authors": "Manning, Raghavan, Schutze",
+   "publisher": "Manning, Raghavan, Schutze",
+   "url": "https://nlp.stanford.edu/IR-book/",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2008",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Free online",
+   "reliability": "high",
+   "topics": [
+    "bm25",
+    "retrieval"
+   ]
+  },
+  {
+   "id": "book-islp",
+   "title": "An Introduction to Statistical Learning with Applications in Python",
+   "authors": "James et al.",
+   "publisher": "James et al.",
+   "url": "https://www.statlearning.com/",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2023",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Free PDF from authors",
+   "reliability": "high",
+   "topics": [
+    "machine-learning"
+   ]
+  },
+  {
+   "id": "book-murphy-pml",
+   "title": "Probabilistic Machine Learning: An Introduction",
+   "authors": "K. Murphy",
+   "publisher": "K. Murphy",
+   "url": "https://probml.github.io/pml-book/",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2022",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Free PDF (CC BY-NC-ND)",
+   "reliability": "high",
+   "topics": [
+    "machine-learning",
+    "probability"
+   ]
+  },
+  {
+   "id": "book-strang",
+   "title": "Introduction to Linear Algebra",
+   "authors": "G. Strang",
+   "publisher": "G. Strang",
+   "url": "https://math.mit.edu/~gs/linearalgebra/",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2023",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Commercial book; MIT OCW lectures free",
+   "reliability": "high",
+   "topics": [
+    "linear-algebra"
+   ]
+  },
+  {
+   "id": "book-sutton-barto",
+   "title": "Reinforcement Learning: An Introduction (2nd ed.)",
+   "authors": "Sutton, Barto",
+   "publisher": "Sutton, Barto",
+   "url": "http://incompleteideas.net/book/the-book-2nd.html",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2018",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Free PDF from authors",
+   "reliability": "high",
+   "topics": [
+    "reinforcement-learning"
+   ]
+  },
+  {
+   "id": "book-tsay",
+   "title": "Analysis of Financial Time Series (3rd ed.)",
+   "authors": "R. Tsay",
+   "publisher": "R. Tsay",
+   "url": "https://www.wiley.com/en-us/Analysis+of+Financial+Time+Series%2C+3rd+Edition-p-9780470414354",
+   "source_type": "book",
+   "peer_review": "editorial",
+   "published": "2010",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Commercial book; cite only",
+   "reliability": "high",
+   "topics": [
+    "garch",
+    "time-series"
+   ]
+  },
+  {
+   "id": "doc-claude-batch",
+   "title": "Claude: Batch processing",
+   "authors": "",
+   "publisher": "Anthropic",
+   "url": "https://platform.claude.com/docs/en/build-with-claude/batch-processing",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "claude-api skill reference",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "claude",
+    "cost"
+   ]
+  },
+  {
+   "id": "doc-claude-citations",
+   "title": "Claude: Citations",
+   "authors": "",
+   "publisher": "Anthropic",
+   "url": "https://platform.claude.com/docs/en/build-with-claude/citations",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "claude-api skill reference",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "claude",
+    "citation-grounding"
+   ]
+  },
+  {
+   "id": "doc-claude-models",
+   "title": "Claude: Models overview",
+   "authors": "",
+   "publisher": "Anthropic",
+   "url": "https://platform.claude.com/docs/en/about-claude/models/overview",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "claude-api skill reference (cached 2026-11-03); live page not fetched",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "claude",
+    "models"
+   ]
+  },
+  {
+   "id": "doc-claude-prompt-caching",
+   "title": "Claude: Prompt caching",
+   "authors": "",
+   "publisher": "Anthropic",
+   "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "claude-api skill reference",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "claude",
+    "cost"
+   ]
+  },
+  {
+   "id": "doc-claude-structured",
+   "title": "Claude: Structured outputs",
+   "authors": "",
+   "publisher": "Anthropic",
+   "url": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "claude-api skill reference",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "claude",
+    "structured-output"
+   ]
+  },
+  {
+   "id": "doc-claude-tool-use",
+   "title": "Claude: Tool use overview",
+   "authors": "",
+   "publisher": "Anthropic",
+   "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "claude-api skill reference",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "claude",
+    "tool-calling"
+   ]
+  },
+  {
+   "id": "doc-deepseek-api",
+   "title": "DeepSeek API docs: Your first API call",
+   "authors": "",
+   "publisher": "DeepSeek",
+   "url": "https://api-docs.deepseek.com/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-fetched 2026-12-12",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "deepseek"
+   ]
+  },
+  {
+   "id": "doc-dvc",
+   "title": "DVC documentation",
+   "authors": "",
+   "publisher": "Iterative",
+   "url": "https://dvc.org/doc",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "url known; not fetched",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "dataset-versioning"
+   ]
+  },
+  {
+   "id": "doc-gemini-function-calling",
+   "title": "Gemini API: Function calling",
+   "authors": "",
+   "publisher": "Google",
+   "url": "https://ai.google.dev/gemini-api/docs/function-calling",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-search-checked 2026-12-12",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "gemini",
+    "tool-calling"
+   ]
+  },
+  {
+   "id": "doc-gemini-structured",
+   "title": "Gemini API: Structured outputs (Interactions API)",
+   "authors": "",
+   "publisher": "Google",
+   "url": "https://ai.google.dev/gemini-api/docs/structured-output",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-fetched 2026-12-12 (redirects to aistudio.google.com/docs)",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "gemini",
+    "structured-output"
+   ]
+  },
+  {
+   "id": "doc-hf-hub",
+   "title": "Hugging Face Hub documentation",
+   "authors": "",
+   "publisher": "Hugging Face",
+   "url": "https://huggingface.co/docs/hub/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "url known; not fetched",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "hugging-face",
+    "model-cards",
+    "licensing"
+   ]
+  },
+  {
+   "id": "doc-langchain-v1",
+   "title": "LangChain v1 release notes (create_agent, middleware)",
+   "authors": "",
+   "publisher": "LangChain",
+   "url": "https://docs.langchain.com/oss/python/releases/langchain-v1",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "langchain 1.x",
+   "retrieved": "2026-12-12",
+   "verification": "web-search-checked 2026-12-12",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "langchain"
+   ]
+  },
+  {
+   "id": "doc-langgraph-interrupts",
+   "title": "LangGraph: Interrupts (human-in-the-loop)",
+   "authors": "",
+   "publisher": "LangChain",
+   "url": "https://docs.langchain.com/oss/python/langgraph/interrupts",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "langgraph 1.3.x",
+   "retrieved": "2026-12-12",
+   "verification": "web-fetched 2026-12-12",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "langgraph",
+    "human-in-the-loop"
+   ]
+  },
+  {
+   "id": "doc-langgraph-persistence",
+   "title": "LangGraph: Persistence (checkpointers, PostgresSaver)",
+   "authors": "",
+   "publisher": "LangChain",
+   "url": "https://docs.langchain.com/oss/python/langgraph/persistence",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "langgraph 1.3.x",
+   "retrieved": "2026-12-12",
+   "verification": "web-fetched 2026-12-12",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "langgraph",
+    "checkpointing"
+   ]
+  },
+  {
+   "id": "doc-llamaindex-workflows",
+   "title": "LlamaIndex Workflows",
+   "authors": "",
+   "publisher": "LlamaIndex",
+   "url": "https://developers.llamaindex.ai/python/llamaagents/workflows/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-search-checked 2026-12-12",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "llamaindex",
+    "workflows"
+   ]
+  },
+  {
+   "id": "doc-mlflow3",
+   "title": "MLflow 3 release overview",
+   "authors": "",
+   "publisher": "MLflow / Databricks",
+   "url": "https://mlflow.org/releases/3",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-search-checked 2026-12-12",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "mlflow",
+    "model-registry",
+    "tracing"
+   ]
+  },
+  {
+   "id": "doc-ollama-openai",
+   "title": "Ollama: OpenAI compatibility",
+   "authors": "",
+   "publisher": "Ollama",
+   "url": "https://docs.ollama.com/api/openai-compatibility",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-fetched 2026-12-12",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "ollama",
+    "local-inference"
+   ]
+  },
+  {
+   "id": "doc-ollama-structured",
+   "title": "Ollama: Structured outputs",
+   "authors": "",
+   "publisher": "Ollama",
+   "url": "https://docs.ollama.com/capabilities/structured-outputs",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-search-checked 2026-12-12",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "ollama",
+    "structured-output"
+   ]
+  },
+  {
+   "id": "doc-openai-function-calling",
+   "title": "OpenAI: Function calling",
+   "authors": "",
+   "publisher": "OpenAI",
+   "url": "https://developers.openai.com/api/docs/guides/function-calling",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "url from OpenAI docs links; not fetched",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "openai",
+    "tool-calling"
+   ]
+  },
+  {
+   "id": "doc-openai-structured",
+   "title": "OpenAI: Structured model outputs",
+   "authors": "",
+   "publisher": "OpenAI",
+   "url": "https://developers.openai.com/api/docs/guides/structured-outputs",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-fetched 2026-12-12",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "openai",
+    "structured-output"
+   ]
+  },
+  {
+   "id": "doc-otel-genai",
+   "title": "OpenTelemetry semantic conventions for generative AI",
+   "authors": "",
+   "publisher": "OpenTelemetry",
+   "url": "https://opentelemetry.io/docs/specs/semconv/gen-ai/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "url known; not fetched; spec status is Development [Changes often]",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "observability",
+    "llm"
+   ]
+  },
+  {
+   "id": "doc-pgvector",
+   "title": "pgvector README and changelog",
+   "authors": "",
+   "publisher": "pgvector",
+   "url": "https://github.com/pgvector/pgvector",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.8.x extension",
+   "retrieved": "2026-12-12",
+   "verification": "web-search-checked 2026-12-12 (0.7.0 halfvec/sparsevec; 0.8.0 iterative scans)",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "pgvector",
+    "hnsw"
+   ]
+  },
+  {
+   "id": "doc-prometheus",
+   "title": "Prometheus documentation",
+   "authors": "",
+   "publisher": "CNCF",
+   "url": "https://prometheus.io/docs/introduction/overview/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "url known; not fetched",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "monitoring"
+   ]
+  },
+  {
+   "id": "doc-qdrant-hybrid",
+   "title": "Qdrant: Hybrid and multi-stage queries",
+   "authors": "",
+   "publisher": "Qdrant",
+   "url": "https://qdrant.tech/documentation/search/hybrid-queries/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-search-checked 2026-12-12",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "qdrant",
+    "hybrid-retrieval",
+    "rrf"
+   ]
+  },
+  {
+   "id": "doc-sklearn-tscv",
+   "title": "scikit-learn TimeSeriesSplit",
+   "authors": "",
+   "publisher": "scikit-learn",
+   "url": "https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.10",
+   "retrieved": "2026-12-12",
+   "verification": "url known; not fetched",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "validation",
+    "time-series"
+   ]
+  },
+  {
+   "id": "doc-statsmodels-tsa",
+   "title": "statsmodels: Time series analysis (tsa)",
+   "authors": "",
+   "publisher": "statsmodels",
+   "url": "https://www.statsmodels.org/stable/tsa.html",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.15",
+   "retrieved": "2026-12-12",
+   "verification": "url known; not fetched",
+   "license": "Proprietary docs; link and summarise only",
+   "reliability": "high",
+   "topics": [
+    "arima",
+    "var",
+    "vecm",
+    "state-space"
+   ]
+  },
+  {
+   "id": "ex-nse-data-policy",
+   "title": "NSE Data Sharing & Usage Policy / market data policy",
+   "authors": "",
+   "publisher": "NSE / NSE Data & Analytics",
+   "url": "https://www.nseindia.com/market-data/nse-data-policy",
+   "source_type": "exchange",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-search-checked 2026-12-12 (policy, non-display policy, 2026 tariffs exist); terms not read in full",
+   "license": "Exchange policy",
+   "reliability": "high",
+   "topics": [
+    "data-licensing"
+   ]
+  },
+  {
+   "id": "ex-nse-non-display",
+   "title": "NSE Data & Analytics Non-Display Usage Policy",
+   "authors": "",
+   "publisher": "NSE Data & Analytics",
+   "url": "https://nsearchives.nseindia.com/web/sites/default/files/inline-files/Non_Display_Policy.pdf",
+   "source_type": "exchange",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-search-checked; not read in full",
+   "license": "Exchange policy",
+   "reliability": "high",
+   "topics": [
+    "data-licensing"
+   ]
+  },
+  {
+   "id": "ex-sec-edgar-api",
+   "title": "SEC EDGAR APIs (data.sec.gov)",
+   "authors": "",
+   "publisher": "US SEC",
+   "url": "https://www.sec.gov/search-filings/edgar-application-programming-interfaces",
+   "source_type": "regulator",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "see knowledge/us/free-data-sources.md (verified 2026-12)",
+   "license": "US government public data; fair-access rules apply",
+   "reliability": "high",
+   "topics": [
+    "filings",
+    "us"
+   ]
+  },
+  {
+   "id": "law-india-dpdp-2023",
+   "title": "Digital Personal Data Protection Act 2023 (India)",
+   "authors": "",
+   "publisher": "MeitY, Government of India",
+   "url": "https://www.meity.gov.in/data-protection-framework",
+   "source_type": "regulator",
+   "peer_review": "n/a",
+   "published": "2023-08-11",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Public law",
+   "reliability": "high",
+   "topics": [
+    "privacy"
+   ]
+  },
+  {
+   "id": "lib-anthropic",
+   "title": "anthropic official documentation",
+   "authors": "",
+   "publisher": "anthropic",
+   "url": "https://platform.claude.com/docs/en/api/sdks/python",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "2.20.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "anthropic"
+   ]
+  },
+  {
+   "id": "lib-arch",
+   "title": "arch official documentation",
+   "authors": "",
+   "publisher": "arch",
+   "url": "https://arch.readthedocs.io/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "9.0.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "NCSA",
+   "reliability": "high",
+   "topics": [
+    "arch"
+   ]
+  },
+  {
+   "id": "lib-backtrader",
+   "title": "backtrader official documentation",
+   "authors": "",
+   "publisher": "backtrader",
+   "url": "https://www.backtrader.com/docu/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.9.78.123",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "GPL-3.0-or-later; last release 2023-04-19",
+   "reliability": "high",
+   "topics": [
+    "backtrader"
+   ]
+  },
+  {
+   "id": "lib-catboost",
+   "title": "catboost official documentation",
+   "authors": "",
+   "publisher": "catboost",
+   "url": "https://catboost.ai/docs/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.2.10",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "catboost"
+   ]
+  },
+  {
+   "id": "lib-chromadb",
+   "title": "chromadb official documentation",
+   "authors": "",
+   "publisher": "chromadb",
+   "url": "https://docs.trychroma.com/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.5.9",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "chromadb"
+   ]
+  },
+  {
+   "id": "lib-evidently",
+   "title": "evidently official documentation",
+   "authors": "",
+   "publisher": "evidently",
+   "url": "https://docs.evidentlyai.com/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.7.23",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "evidently"
+   ]
+  },
+  {
+   "id": "lib-faiss-cpu",
+   "title": "faiss-cpu official documentation",
+   "authors": "",
+   "publisher": "faiss-cpu",
+   "url": "https://faiss.ai/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.16.1",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "faiss-cpu"
+   ]
+  },
+  {
+   "id": "lib-fastapi",
+   "title": "fastapi official documentation",
+   "authors": "",
+   "publisher": "fastapi",
+   "url": "https://fastapi.tiangolo.com/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.167.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "fastapi"
+   ]
+  },
+  {
+   "id": "lib-finrl",
+   "title": "finrl official documentation",
+   "authors": "",
+   "publisher": "finrl",
+   "url": "https://finrl.readthedocs.io/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.3.7",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT; last PyPI release 2024-04-12",
+   "reliability": "high",
+   "topics": [
+    "finrl"
+   ]
+  },
+  {
+   "id": "lib-google-genai",
+   "title": "google-genai official documentation",
+   "authors": "",
+   "publisher": "google-genai",
+   "url": "https://ai.google.dev/gemini-api/docs",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "3.9.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "google-genai"
+   ]
+  },
+  {
+   "id": "lib-hmmlearn",
+   "title": "hmmlearn official documentation",
+   "authors": "",
+   "publisher": "hmmlearn",
+   "url": "https://hmmlearn.readthedocs.io/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.3.3",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "BSD-3-Clause; limited maintenance",
+   "reliability": "high",
+   "topics": [
+    "hmmlearn"
+   ]
+  },
+  {
+   "id": "lib-langchain",
+   "title": "langchain official documentation",
+   "authors": "",
+   "publisher": "langchain",
+   "url": "https://docs.langchain.com/oss/python/langchain/overview",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.6.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "langchain"
+   ]
+  },
+  {
+   "id": "lib-langgraph",
+   "title": "langgraph official documentation",
+   "authors": "",
+   "publisher": "langgraph",
+   "url": "https://docs.langchain.com/oss/python/langgraph/overview",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.3.2",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "langgraph"
+   ]
+  },
+  {
+   "id": "lib-langgraph-checkpoint-postgres",
+   "title": "langgraph-checkpoint-postgres official documentation",
+   "authors": "",
+   "publisher": "langgraph-checkpoint-postgres",
+   "url": "https://docs.langchain.com/oss/python/langgraph/persistence",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "3.3.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "langgraph-checkpoint-postgres"
+   ]
+  },
+  {
+   "id": "lib-lightgbm",
+   "title": "lightgbm official documentation",
+   "authors": "",
+   "publisher": "lightgbm",
+   "url": "https://lightgbm.readthedocs.io/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "4.7.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "lightgbm"
+   ]
+  },
+  {
+   "id": "lib-llama-index-core",
+   "title": "llama-index-core official documentation",
+   "authors": "",
+   "publisher": "llama-index-core",
+   "url": "https://developers.llamaindex.ai/python/framework/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.14.26",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "llama-index-core"
+   ]
+  },
+  {
+   "id": "lib-mlflow",
+   "title": "mlflow official documentation",
+   "authors": "",
+   "publisher": "mlflow",
+   "url": "https://mlflow.org/docs/latest/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "3.18.1",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "mlflow"
+   ]
+  },
+  {
+   "id": "lib-neuralforecast",
+   "title": "neuralforecast official documentation",
+   "authors": "",
+   "publisher": "neuralforecast",
+   "url": "https://nixtlaverse.nixtla.io/neuralforecast/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "3.4.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "neuralforecast"
+   ]
+  },
+  {
+   "id": "lib-numpy",
+   "title": "numpy official documentation",
+   "authors": "",
+   "publisher": "numpy",
+   "url": "https://numpy.org/doc/stable/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "2.5.5",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "BSD-3-Clause",
+   "reliability": "high",
+   "topics": [
+    "numpy"
+   ]
+  },
+  {
+   "id": "lib-ollama",
+   "title": "ollama official documentation",
+   "authors": "",
+   "publisher": "ollama",
+   "url": "https://docs.ollama.com/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.6.5",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "ollama"
+   ]
+  },
+  {
+   "id": "lib-openai",
+   "title": "openai official documentation",
+   "authors": "",
+   "publisher": "openai",
+   "url": "https://developers.openai.com/api/docs",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "3.66.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "openai"
+   ]
+  },
+  {
+   "id": "lib-optuna",
+   "title": "optuna official documentation",
+   "authors": "",
+   "publisher": "optuna",
+   "url": "https://optuna.readthedocs.io/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "5.1.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "optuna"
+   ]
+  },
+  {
+   "id": "lib-pandas",
+   "title": "pandas official documentation",
+   "authors": "",
+   "publisher": "pandas",
+   "url": "https://pandas.pydata.org/docs/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "3.1.2",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "BSD-3-Clause",
+   "reliability": "high",
+   "topics": [
+    "pandas"
+   ]
+  },
+  {
+   "id": "lib-pandas-ta",
+   "title": "pandas-ta official documentation",
+   "authors": "",
+   "publisher": "pandas-ta",
+   "url": "https://github.com/twopirllc/pandas-ta",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.4.71b0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT (check repo; maintenance status uncertain)",
+   "reliability": "high",
+   "topics": [
+    "pandas-ta"
+   ]
+  },
+  {
+   "id": "lib-peft",
+   "title": "peft official documentation",
+   "authors": "",
+   "publisher": "peft",
+   "url": "https://huggingface.co/docs/peft/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.22.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "peft"
+   ]
+  },
+  {
+   "id": "lib-pgvector",
+   "title": "pgvector (python) official documentation",
+   "authors": "",
+   "publisher": "pgvector (python)",
+   "url": "https://github.com/pgvector/pgvector",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.5.1",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "PostgreSQL licence (extension); MIT (python client)",
+   "reliability": "high",
+   "topics": [
+    "pgvector"
+   ]
+  },
+  {
+   "id": "lib-polars",
+   "title": "polars official documentation",
+   "authors": "",
+   "publisher": "polars",
+   "url": "https://docs.pola.rs/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "2.2.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "polars"
+   ]
+  },
+  {
+   "id": "lib-pymc",
+   "title": "pymc official documentation",
+   "authors": "",
+   "publisher": "pymc",
+   "url": "https://www.pymc.io/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "6.4.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "pymc"
+   ]
+  },
+  {
+   "id": "lib-pytorch-forecasting",
+   "title": "pytorch-forecasting official documentation",
+   "authors": "",
+   "publisher": "pytorch-forecasting",
+   "url": "https://pytorch-forecasting.readthedocs.io/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.8.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "pytorch-forecasting"
+   ]
+  },
+  {
+   "id": "lib-qdrant-client",
+   "title": "qdrant-client official documentation",
+   "authors": "",
+   "publisher": "qdrant-client",
+   "url": "https://qdrant.tech/documentation/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.20.1",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "qdrant-client"
+   ]
+  },
+  {
+   "id": "lib-quantlib",
+   "title": "QuantLib official documentation",
+   "authors": "",
+   "publisher": "QuantLib",
+   "url": "https://www.quantlib.org/docs.shtml",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.44",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "BSD-3-Clause (QuantLib licence)",
+   "reliability": "high",
+   "topics": [
+    "quantlib"
+   ]
+  },
+  {
+   "id": "lib-ragas",
+   "title": "ragas official documentation",
+   "authors": "",
+   "publisher": "ragas",
+   "url": "https://docs.ragas.io/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.4.4",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "ragas"
+   ]
+  },
+  {
+   "id": "lib-rank-bm25",
+   "title": "rank-bm25 official documentation",
+   "authors": "",
+   "publisher": "rank-bm25",
+   "url": "https://github.com/dorianbrown/rank_bm25",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.2.2",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0; last release 2022",
+   "reliability": "high",
+   "topics": [
+    "rank-bm25"
+   ]
+  },
+  {
+   "id": "lib-scikit-learn",
+   "title": "scikit-learn official documentation",
+   "authors": "",
+   "publisher": "scikit-learn",
+   "url": "https://scikit-learn.org/stable/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.10.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "BSD-3-Clause",
+   "reliability": "high",
+   "topics": [
+    "scikit-learn"
+   ]
+  },
+  {
+   "id": "lib-scipy",
+   "title": "scipy official documentation",
+   "authors": "",
+   "publisher": "scipy",
+   "url": "https://docs.scipy.org/doc/scipy/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.18.1",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "BSD-3-Clause",
+   "reliability": "high",
+   "topics": [
+    "scipy"
+   ]
+  },
+  {
+   "id": "lib-sentence-transformers",
+   "title": "sentence-transformers official documentation",
+   "authors": "",
+   "publisher": "sentence-transformers",
+   "url": "https://sbert.net/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "6.3.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "sentence-transformers"
+   ]
+  },
+  {
+   "id": "lib-shap",
+   "title": "shap official documentation",
+   "authors": "",
+   "publisher": "shap",
+   "url": "https://shap.readthedocs.io/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.54.1",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "MIT",
+   "reliability": "high",
+   "topics": [
+    "shap"
+   ]
+  },
+  {
+   "id": "lib-statsmodels",
+   "title": "statsmodels official documentation",
+   "authors": "",
+   "publisher": "statsmodels",
+   "url": "https://www.statsmodels.org/stable/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.15.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "BSD-3-Clause",
+   "reliability": "high",
+   "topics": [
+    "statsmodels"
+   ]
+  },
+  {
+   "id": "lib-ta-lib",
+   "title": "TA-Lib official documentation",
+   "authors": "",
+   "publisher": "TA-Lib",
+   "url": "https://ta-lib.github.io/ta-lib-python/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "0.8.4",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "BSD-2-Clause (wrapper); C library BSD",
+   "reliability": "high",
+   "topics": [
+    "ta-lib"
+   ]
+  },
+  {
+   "id": "lib-torch",
+   "title": "torch official documentation",
+   "authors": "",
+   "publisher": "torch",
+   "url": "https://docs.pytorch.org/docs/stable/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "2.15.0",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "BSD-3-Clause (PyTorch licence)",
+   "reliability": "high",
+   "topics": [
+    "torch"
+   ]
+  },
+  {
+   "id": "lib-transformers",
+   "title": "transformers official documentation",
+   "authors": "",
+   "publisher": "transformers",
+   "url": "https://huggingface.co/docs/transformers/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "5.27.1",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "transformers"
+   ]
+  },
+  {
+   "id": "lib-vectorbt",
+   "title": "vectorbt official documentation",
+   "authors": "",
+   "publisher": "vectorbt",
+   "url": "https://vectorbt.dev/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "1.2.2",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0 with Commons Clause (check before commercial use)",
+   "reliability": "high",
+   "topics": [
+    "vectorbt"
+   ]
+  },
+  {
+   "id": "lib-xgboost",
+   "title": "xgboost official documentation",
+   "authors": "",
+   "publisher": "xgboost",
+   "url": "https://xgboost.readthedocs.io/",
+   "source_type": "official-documentation",
+   "peer_review": "n/a",
+   "published": "",
+   "version": "3.4.1",
+   "retrieved": "2026-12-12",
+   "verification": "pypi-json-checked (version, release date) 2026-12-12; docs URL not fetched",
+   "license": "Apache-2.0",
+   "reliability": "high",
+   "topics": [
+    "xgboost"
+   ]
+  },
+  {
+   "id": "paper-almgren-chriss-2001",
+   "title": "Optimal Execution of Portfolio Transactions",
+   "authors": "Almgren, Chriss",
+   "publisher": "Journal of Risk 3(2)",
+   "url": "https://doi.org/10.21314/JOR.2001.041",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2001",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "market-impact",
+    "execution"
+   ]
+  },
+  {
+   "id": "paper-black-litterman-1992",
+   "title": "Global Portfolio Optimization",
+   "authors": "Black, Litterman",
+   "publisher": "Financial Analysts Journal 48(5)",
+   "url": "https://doi.org/10.2469/faj.v48.n5.28",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1992",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "black-litterman"
+   ]
+  },
+  {
+   "id": "paper-black-scholes-1973",
+   "title": "The Pricing of Options and Corporate Liabilities",
+   "authors": "Black, Scholes",
+   "publisher": "Journal of Political Economy 81(3)",
+   "url": "https://doi.org/10.1086/260062",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1973",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "black-scholes"
+   ]
+  },
+  {
+   "id": "paper-bm25-2009",
+   "title": "The Probabilistic Relevance Framework: BM25 and Beyond",
+   "authors": "Robertson, Zaragoza",
+   "publisher": "Foundations and Trends in IR 3(4)",
+   "url": "https://doi.org/10.1561/1500000019",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2009",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "bm25"
+   ]
+  },
+  {
+   "id": "paper-bollerslev-1986",
+   "title": "Generalized Autoregressive Conditional Heteroskedasticity",
+   "authors": "T. Bollerslev",
+   "publisher": "Journal of Econometrics 31(3)",
+   "url": "https://doi.org/10.1016/0304-4076(86)90063-1",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1986",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "garch"
+   ]
+  },
+  {
+   "id": "paper-breiman-rf-2001",
+   "title": "Random Forests",
+   "authors": "L. Breiman",
+   "publisher": "Machine Learning 45",
+   "url": "https://doi.org/10.1023/A:1010933404324",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2001",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "random-forest"
+   ]
+  },
+  {
+   "id": "paper-brodersen-2015",
+   "title": "Inferring Causal Impact Using Bayesian Structural Time-Series Models",
+   "authors": "Brodersen et al.",
+   "publisher": "Annals of Applied Statistics 9(1)",
+   "url": "https://doi.org/10.1214/14-AOAS788",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2015",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "bsts"
+   ]
+  },
+  {
+   "id": "paper-corsi-2009",
+   "title": "A Simple Approximate Long-Memory Model of Realized Volatility",
+   "authors": "F. Corsi",
+   "publisher": "Journal of Financial Econometrics 7(2)",
+   "url": "https://doi.org/10.1093/jjfinec/nbp001",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2009",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "har-rv",
+    "volatility"
+   ]
+  },
+  {
+   "id": "paper-cortes-vapnik-1995",
+   "title": "Support-Vector Networks",
+   "authors": "Cortes, Vapnik",
+   "publisher": "Machine Learning 20",
+   "url": "https://doi.org/10.1007/BF00994018",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1995",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "svm"
+   ]
+  },
+  {
+   "id": "paper-crr-1979",
+   "title": "Option Pricing: A Simplified Approach",
+   "authors": "Cox, Ross, Rubinstein",
+   "publisher": "Journal of Financial Economics 7(3)",
+   "url": "https://doi.org/10.1016/0304-405X(79)90015-1",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1979",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "binomial"
+   ]
+  },
+  {
+   "id": "paper-diebold-mariano-1995",
+   "title": "Comparing Predictive Accuracy",
+   "authors": "Diebold, Mariano",
+   "publisher": "J. Business & Economic Statistics 13(3)",
+   "url": "https://doi.org/10.1080/07350015.1995.10524599",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1995",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "forecast-evaluation"
+   ]
+  },
+  {
+   "id": "paper-dqn-nature-2015",
+   "title": "Human-level control through deep reinforcement learning",
+   "authors": "Mnih et al.",
+   "publisher": "Nature 518",
+   "url": "https://doi.org/10.1038/nature14236",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2015",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "dqn"
+   ]
+  },
+  {
+   "id": "paper-dropout-2014",
+   "title": "Dropout: A Simple Way to Prevent Neural Networks from Overfitting",
+   "authors": "Srivastava et al.",
+   "publisher": "JMLR 15",
+   "url": "https://jmlr.org/papers/v15/srivastava14a.html",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2014",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "regularization"
+   ]
+  },
+  {
+   "id": "paper-dsr-2014",
+   "title": "The Deflated Sharpe Ratio",
+   "authors": "Bailey, Lopez de Prado",
+   "publisher": "Journal of Portfolio Management 40(5); SSRN 2460551",
+   "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2460551",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2014",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "deflated-sharpe",
+    "overfitting"
+   ]
+  },
+  {
+   "id": "paper-engle-1982",
+   "title": "Autoregressive Conditional Heteroscedasticity...",
+   "authors": "R. Engle",
+   "publisher": "Econometrica 50(4)",
+   "url": "https://doi.org/10.2307/1912773",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1982",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "arch",
+    "volatility"
+   ]
+  },
+  {
+   "id": "paper-engle-granger-1987",
+   "title": "Co-Integration and Error Correction",
+   "authors": "Engle, Granger",
+   "publisher": "Econometrica 55(2)",
+   "url": "https://doi.org/10.2307/1913236",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1987",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "cointegration"
+   ]
+  },
+  {
+   "id": "paper-fama-french-1993",
+   "title": "Common Risk Factors in the Returns on Stocks and Bonds",
+   "authors": "Fama, French",
+   "publisher": "Journal of Financial Economics 33(1)",
+   "url": "https://doi.org/10.1016/0304-405X(93)90023-5",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1993",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "factors"
+   ]
+  },
+  {
+   "id": "paper-gatev-2006",
+   "title": "Pairs Trading: Performance of a Relative-Value Arbitrage Rule",
+   "authors": "Gatev, Goetzmann, Rouwenhorst",
+   "publisher": "Review of Financial Studies 19(3)",
+   "url": "https://doi.org/10.1093/rfs/hhj020",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2006",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "pairs-trading",
+    "stat-arb"
+   ]
+  },
+  {
+   "id": "paper-gjr-1993",
+   "title": "On the Relation between the Expected Value and the Volatility of the Nominal Excess Return on Stocks",
+   "authors": "Glosten, Jagannathan, Runkle",
+   "publisher": "Journal of Finance 48(5)",
+   "url": "https://doi.org/10.1111/j.1540-6261.1993.tb05128.x",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1993",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "gjr-garch",
+    "tgarch"
+   ]
+  },
+  {
+   "id": "paper-gu-kelly-xiu-2020",
+   "title": "Empirical Asset Pricing via Machine Learning",
+   "authors": "Gu, Kelly, Xiu",
+   "publisher": "Review of Financial Studies 33(5)",
+   "url": "https://doi.org/10.1093/rfs/hhaa009",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2020",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "cross-sectional-ml",
+    "ranking"
+   ]
+  },
+  {
+   "id": "paper-hamilton-1989",
+   "title": "A New Approach to the Economic Analysis of Nonstationary Time Series and the Business Cycle",
+   "authors": "J. Hamilton",
+   "publisher": "Econometrica 57(2)",
+   "url": "https://doi.org/10.2307/1912559",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1989",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "regime-switching"
+   ]
+  },
+  {
+   "id": "paper-harvey-liu-zhu-2016",
+   "title": "... and the Cross-Section of Expected Returns",
+   "authors": "Harvey, Liu, Zhu",
+   "publisher": "Review of Financial Studies 29(1)",
+   "url": "https://doi.org/10.1093/rfs/hhv059",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2016",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "multiple-testing"
+   ]
+  },
+  {
+   "id": "paper-hinton-ae-2006",
+   "title": "Reducing the Dimensionality of Data with Neural Networks",
+   "authors": "Hinton, Salakhutdinov",
+   "publisher": "Science 313",
+   "url": "https://doi.org/10.1126/science.1127647",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2006",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "autoencoders"
+   ]
+  },
+  {
+   "id": "paper-hrp-2016",
+   "title": "Building Diversified Portfolios that Outperform Out of Sample",
+   "authors": "M. Lopez de Prado",
+   "publisher": "Journal of Portfolio Management 42(4)",
+   "url": "https://doi.org/10.3905/jpm.2016.42.4.059",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2016",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "hrp"
+   ]
+  },
+  {
+   "id": "paper-isolation-forest-2008",
+   "title": "Isolation Forest",
+   "authors": "Liu, Ting, Zhou",
+   "publisher": "ICDM 2008",
+   "url": "https://doi.org/10.1109/ICDM.2008.17",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2008",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "isolation-forest",
+    "anomaly-detection"
+   ]
+  },
+  {
+   "id": "paper-jegadeesh-titman-1993",
+   "title": "Returns to Buying Winners and Selling Losers",
+   "authors": "Jegadeesh, Titman",
+   "publisher": "Journal of Finance 48(1)",
+   "url": "https://doi.org/10.1111/j.1540-6261.1993.tb04702.x",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1993",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "momentum"
+   ]
+  },
+  {
+   "id": "paper-johansen-1991",
+   "title": "Estimation and Hypothesis Testing of Cointegration Vectors in Gaussian VAR Models",
+   "authors": "S. Johansen",
+   "publisher": "Econometrica 59(6)",
+   "url": "https://doi.org/10.2307/2938278",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1991",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "johansen",
+    "vecm"
+   ]
+  },
+  {
+   "id": "paper-kalman-1960",
+   "title": "A New Approach to Linear Filtering and Prediction Problems",
+   "authors": "R. Kalman",
+   "publisher": "J. Basic Engineering 82(1)",
+   "url": "https://doi.org/10.1115/1.3662552",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1960",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "kalman-filter"
+   ]
+  },
+  {
+   "id": "paper-ledoit-wolf-2004",
+   "title": "A Well-Conditioned Estimator for Large-Dimensional Covariance Matrices",
+   "authors": "Ledoit, Wolf",
+   "publisher": "Journal of Multivariate Analysis 88(2)",
+   "url": "https://doi.org/10.1016/S0047-259X(03)00096-4",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2004",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "shrinkage",
+    "covariance"
+   ]
+  },
+  {
+   "id": "paper-lightgbm-2017",
+   "title": "LightGBM: A Highly Efficient Gradient Boosting Decision Tree",
+   "authors": "Ke et al.",
+   "publisher": "NeurIPS 2017",
+   "url": "https://papers.nips.cc/paper/6907-lightgbm-a-highly-efficient-gradient-boosting-decision-tree",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2017",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "lightgbm"
+   ]
+  },
+  {
+   "id": "paper-loughran-mcdonald-2011",
+   "title": "When Is a Liability Not a Liability? Textual Analysis, Dictionaries, and 10-Ks",
+   "authors": "Loughran, McDonald",
+   "publisher": "Journal of Finance 66(1)",
+   "url": "https://doi.org/10.1111/j.1540-6261.2010.01625.x",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2011",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "financial-lexicon",
+    "sentiment"
+   ]
+  },
+  {
+   "id": "paper-lstm-1997",
+   "title": "Long Short-Term Memory",
+   "authors": "Hochreiter, Schmidhuber",
+   "publisher": "Neural Computation 9(8)",
+   "url": "https://doi.org/10.1162/neco.1997.9.8.1735",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1997",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "lstm"
+   ]
+  },
+  {
+   "id": "paper-markowitz-1952",
+   "title": "Portfolio Selection",
+   "authors": "H. Markowitz",
+   "publisher": "Journal of Finance 7(1)",
+   "url": "https://doi.org/10.1111/j.1540-6261.1952.tb01525.x",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1952",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "mean-variance"
+   ]
+  },
+  {
+   "id": "paper-nelson-1991",
+   "title": "Conditional Heteroskedasticity in Asset Returns: A New Approach",
+   "authors": "D. Nelson",
+   "publisher": "Econometrica 59(2)",
+   "url": "https://doi.org/10.2307/2938260",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1991",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "egarch"
+   ]
+  },
+  {
+   "id": "paper-pbo-2017",
+   "title": "The Probability of Backtest Overfitting",
+   "authors": "Bailey, Borwein, Lopez de Prado, Zhu",
+   "publisher": "Journal of Computational Finance 20(4); SSRN 2326253",
+   "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2326253",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2017",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "pbo",
+    "overfitting"
+   ]
+  },
+  {
+   "id": "paper-rabiner-1989",
+   "title": "A Tutorial on Hidden Markov Models and Selected Applications in Speech Recognition",
+   "authors": "L. Rabiner",
+   "publisher": "Proceedings of the IEEE 77(2)",
+   "url": "https://doi.org/10.1109/5.18626",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1989",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "hmm"
+   ]
+  },
+  {
+   "id": "paper-rrf-2009",
+   "title": "Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods",
+   "authors": "Cormack, Clarke, Buettcher",
+   "publisher": "SIGIR 2009",
+   "url": "https://doi.org/10.1145/1571941.1572114",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2009",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "rrf",
+    "hybrid-retrieval"
+   ]
+  },
+  {
+   "id": "paper-tibshirani-lasso-1996",
+   "title": "Regression Shrinkage and Selection via the Lasso",
+   "authors": "R. Tibshirani",
+   "publisher": "JRSS-B 58(1)",
+   "url": "https://doi.org/10.1111/j.2517-6161.1996.tb02080.x",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "1996",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "lasso"
+   ]
+  },
+  {
+   "id": "paper-zou-hastie-2005",
+   "title": "Regularization and Variable Selection via the Elastic Net",
+   "authors": "Zou, Hastie",
+   "publisher": "JRSS-B 67(2)",
+   "url": "https://doi.org/10.1111/j.1467-9868.2005.00503.x",
+   "source_type": "research-paper",
+   "peer_review": "peer-reviewed",
+   "published": "2005",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "Publisher copyright; cite, do not copy",
+   "reliability": "high",
+   "topics": [
+    "elastic-net"
+   ]
+  },
+  {
+   "id": "reg-nse-ai-reporting-85-2026",
+   "title": "NSE circular 85/2026: reporting of AI/ML applications and systems by intermediaries",
+   "authors": "",
+   "publisher": "NSE",
+   "url": "https://www.nseindia.com/resources/exchange-communication-circulars",
+   "source_type": "exchange",
+   "peer_review": "n/a",
+   "published": "2026-10-01",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-search snippet only; text not read [Uncertain]",
+   "license": "Public exchange circular",
+   "reliability": "medium",
+   "topics": [
+    "governance",
+    "reporting"
+   ]
+  },
+  {
+   "id": "reg-sebi-ai-consultation-2025",
+   "title": "SEBI consultation paper: Guidelines for responsible usage of AI/ML in Indian securities markets",
+   "authors": "",
+   "publisher": "SEBI",
+   "url": "https://www.sebi.gov.in/",
+   "source_type": "regulator",
+   "peer_review": "n/a",
+   "published": "2025-06-20",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-search-checked 2026-12-12: consultation confirmed; final guidelines NOT issued as of 2026-11-14 (Chairman statement)",
+   "license": "Public regulatory document",
+   "reliability": "high",
+   "topics": [
+    "governance",
+    "sebi",
+    "ai-regulation"
+   ]
+  },
+  {
+   "id": "reg-sebi-ai-cyber-advisory-2026",
+   "title": "SEBI advisory: cybersecurity risks from advanced AI vulnerability-detection tools",
+   "authors": "",
+   "publisher": "SEBI",
+   "url": "https://www.sebi.gov.in/sebi_data/attachdocs/may-2026/1777992004516.pdf",
+   "source_type": "regulator",
+   "peer_review": "n/a",
+   "published": "2026-05-05",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-search-checked 2026-12-12; text not read",
+   "license": "Public regulatory document",
+   "reliability": "medium",
+   "topics": [
+    "security",
+    "sebi"
+   ]
+  },
+  {
+   "id": "reg-sebi-intermediaries-16c",
+   "title": "SEBI (Intermediaries) (Amendment) Regulations 2025 - Reg. 16C responsibility for AI/ML tools",
+   "authors": "",
+   "publisher": "SEBI",
+   "url": "https://www.sebi.gov.in/",
+   "source_type": "regulator",
+   "peer_review": "n/a",
+   "published": "2025-02",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "web-search-checked; full text not read [Uncertain]",
+   "license": "Public regulatory document",
+   "reliability": "medium",
+   "topics": [
+    "governance",
+    "sebi"
+   ]
+  },
+  {
+   "id": "std-fed-sr11-7",
+   "title": "Federal Reserve SR 11-7: Guidance on Model Risk Management",
+   "authors": "",
+   "publisher": "US Federal Reserve / OCC",
+   "url": "https://www.federalreserve.gov/supervisionreg/srletters/sr1107.htm",
+   "source_type": "regulator",
+   "peer_review": "n/a",
+   "published": "2011-04-04",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "US government work",
+   "reliability": "high",
+   "topics": [
+    "model-governance"
+   ]
+  },
+  {
+   "id": "std-nist-ai-rmf",
+   "title": "NIST AI Risk Management Framework 1.0",
+   "authors": "",
+   "publisher": "NIST",
+   "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+   "source_type": "standard",
+   "peer_review": "n/a",
+   "published": "2023-01-26",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "US government work",
+   "reliability": "high",
+   "topics": [
+    "governance",
+    "risk"
+   ]
+  },
+  {
+   "id": "std-owasp-llm-top10",
+   "title": "OWASP Top 10 for LLM Applications",
+   "authors": "",
+   "publisher": "OWASP",
+   "url": "https://genai.owasp.org/llm-top-10/",
+   "source_type": "standard",
+   "peer_review": "n/a",
+   "published": "2025",
+   "version": "current",
+   "retrieved": "2026-12-12",
+   "verification": "citation-not-rechecked (well-known reference; confirm before quoting numbers)",
+   "license": "CC BY-SA 4.0",
+   "reliability": "high",
+   "topics": [
+    "security",
+    "prompt-injection"
+   ]
+  }
+ ]
+}
