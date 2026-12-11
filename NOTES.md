@@ -94,9 +94,10 @@
   DL, time series, quant, RL [experimental], NLP, RAG, LLM APIs verified 2026-12-12, agents, LangChain/LangGraph, MLOps,
   backtesting, options, governance, architecture, libraries) + AGENT-INSTRUCTIONS, METADATA-SCHEMA, source registry
   (188 sources, honest verification status). Older 204 files untouched. New `retcom_market.kb` + `bin/kb check|catalog`
-  → `knowledge/catalog.json` (272 records); 64 tests; ruff + mypy clean. README Part 11 section added. Not committed.
+  → `knowledge/catalog.json` (272 records); 64 tests; ruff + mypy clean. README Part 11 section added.
+- 2026-12-12: PR #2 merged (ea03a27): hist + migration 0005, US knowledge Part 10, AI knowledge Part 11 + kb tool,
+  0006 format fix, advisor change log. Fresh clones can now run all migrations.
 ## Next
-- Commit 0005_hist_schema.py soon: committed 0006 (multi-agent) has down_revision 0005.
 - Knowledge task: dated Indian charges before 2020-07 (longer backtests, long-term Gate 4).
 - Let the nightly bulk finish (daily, then 1m); then check Saturday's research reports in Paper Trading.
 - Daily bulk run of 2026-12-07 was stopped by low memory (machine 6.7 GB); it resumes nightly.
