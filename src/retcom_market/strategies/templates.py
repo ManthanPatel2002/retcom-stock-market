@@ -267,6 +267,14 @@ class IntradayNews:
         return out
 
 
+def index_vwap(m: Sequence[Bar]) -> Decimal | None:
+    """Session VWAP; an index has no volume, so fall back to the mean typical price."""
+    vw = fx.last(ind.vwap(m))
+    if vw is not None or not m:
+        return vw
+    return sum(((b.high + b.low + b.close) / 3 for b in m), Decimal(0)) / len(m)
+
+
 # 4 ─ Intraday index options: buy ATM CE/PE on an index opening-range breakout ─────────────────
 class OptionsIntraday:
     """09:45 IST on NIFTY. If the first 30 minutes hold above VWAP (and the daily trend agrees when
@@ -302,7 +310,7 @@ class OptionsIntraday:
         hi, lo, last = max(x.high for x in m), min(x.low for x in m), m[-1].close
         if (hi - lo) / last * 100 < p["min_or_pct"]:
             return []
-        vw = fx.last(ind.vwap([x for x in m]))  # index volume is 0 → VWAP falls back to price
+        vw = index_vwap(m)
         s20 = fx.sma_last(daily, 20)
         if vw is None or s20 is None:
             return []

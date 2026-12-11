@@ -64,6 +64,24 @@ def test_fund_results_day_only_day_after_filing() -> None:
         ctx(DAY, {"ABC": daily}, {"NIFTY": NIFTY_UP}, fundamentals={"ABC": filed}, **_orb_kw(m)), p
     )
     assert len(sig) == 1 and any("results filed" in r for r in sig[0].reasons)
+    # filed on a non-trading day (last session = DAY-2, filing DAY-1) → today is the first session
+    d2 = bars_until(DAY - timedelta(days=2), 60, lambda i: 1000 + (i % 2) * 20, vol=1_000_000)
+    wk = {**GOOD, "filed_on": DAY - timedelta(days=1)}
+    sig = s.signals(
+        ctx(DAY, {"ABC": d2}, {"NIFTY": NIFTY_UP}, fundamentals={"ABC": wk}, **_orb_kw(m)), p
+    )
+    assert len(sig) == 1
+    # filed today (time unknown) → not yet: no look-ahead
+    today = {**GOOD, "filed_on": DAY}
+    assert (
+        s.signals(
+            ctx(
+                DAY, {"ABC": daily}, {"NIFTY": NIFTY_UP}, fundamentals={"ABC": today}, **_orb_kw(m)
+            ),
+            p,
+        )
+        == []
+    )
     old = {**GOOD, "filed_on": DAY - timedelta(days=30)}
     assert (
         s.signals(

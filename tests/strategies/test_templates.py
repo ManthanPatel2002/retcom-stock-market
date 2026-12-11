@@ -208,6 +208,11 @@ def test_options_intraday_ce_pe_and_filters() -> None:
     kw: dict[str, Any] = {"at": time(9, 45), "intraday": lambda sym: m_up}
     sigs = s.signals(ctx(day, {}, {"NIFTY": up, "INDIAVIX": vix}, **kw), p)
     assert len(sigs) == 1 and sigs[0].legs == (("buy", "CE", 0, 1),) and sigs[0].side == "buy"
+    # real index bars have no volume: VWAP falls back to mean typical price (was: never a signal)
+    m_up0 = minute_bars(day, D(25600), D(5), vol=0)
+    kw0: dict[str, Any] = {"at": time(9, 45), "intraday": lambda sym: m_up0}
+    sigs0 = s.signals(ctx(day, {}, {"NIFTY": up, "INDIAVIX": vix}, **kw0), p)
+    assert len(sigs0) == 1 and sigs0[0].legs == (("buy", "CE", 0, 1),)
     m_dn = minute_bars(day, D(25600), D(-5))
     dn = bars_until(day - timedelta(days=1), 30, lambda i: 26000 - i * 20)
     kw_dn = {**kw, "intraday": lambda sym: m_dn}

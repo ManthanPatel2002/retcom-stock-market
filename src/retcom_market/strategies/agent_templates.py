@@ -389,7 +389,9 @@ class FundResultsDay:
     def signals(self, ctx: Context, p: Params) -> list[Signal]:
         def keep(sym: str, bars: Sequence[Bar]) -> tuple[bool, str, int]:
             row = ctx.fundamentals.get(sym)
-            if row is None or row.get("filed_on") != fx.ist_day(bars[-1]):
+            filed = row.get("filed_on") if row is not None else None
+            # today is the first session after the filing (weekend/holiday filings included)
+            if row is None or filed is None or not fx.ist_day(bars[-1]) <= filed < ctx.day:
                 return False, "", 0
             g, flags = growth_pct(row), fx.red_flags(row)
             if flags:

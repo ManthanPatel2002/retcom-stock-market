@@ -97,6 +97,7 @@
   → `knowledge/catalog.json` (272 records); 64 tests; ruff + mypy clean. README Part 11 section added.
 - 2026-12-12: PR #2 merged (ea03a27): hist + migration 0005, US knowledge Part 10, AI knowledge Part 11 + kb tool,
   0006 format fix, advisor change log. Fresh clones can now run all migrations.
+- 2026-12-12: fixed 2 strategy bugs found by the live backtests: `options_intraday` never fired (index bars have no volume → VWAP None; now falls back to mean typical price, as its rule says); `fund_results_day` skipped filings made on weekends/holidays (now: first session after the filing). Regression tests added.
 ## Next
 - Knowledge task: dated Indian charges before 2020-07 (longer backtests, long-term Gate 4).
 - Let the nightly bulk finish (daily, then 1m); then check Saturday's research reports in Paper Trading.
