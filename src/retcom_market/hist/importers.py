@@ -163,17 +163,10 @@ CA_OPTIONAL = {
 }
 
 
-def import_corp_actions(engine: Engine, p: Path) -> int:
+def corp_action_rows(p: Path) -> list[dict[str, Any]]:
+    """Parse an NSE "Corporate Actions" export into typed rows (no database). Used by
+    ``import_corp_actions`` and by the bar-store reconciliation (md/adjustment.py)."""
     rows = _csv(p, CA_REQUIRED, CA_OPTIONAL)
-    t = _t(db.CorpAction)
-    s = _t(db.Security)
-    with engine.connect() as c:
-        ids = {
-            (r[1], r[2]): int(r[0])
-            for r in c.execute(
-                select(s.c.security_id, s.c.symbol, s.c.series).where(s.c.exchange == "NSE")
-            )
-        }
     data: list[dict[str, Any]] = []
     for r in rows:
         ex = _date(r["EX-DATE"])
@@ -188,7 +181,6 @@ def import_corp_actions(engine: Engine, p: Path) -> int:
                 {
                     "symbol": sym,
                     "series": series,
-                    "security_id": ids.get((sym, series)),
                     "ex_date": ex,
                     "record_date": _date(r.get("RECORD DATE", "")),
                     "kind": a.kind,
@@ -204,6 +196,22 @@ def import_corp_actions(engine: Engine, p: Path) -> int:
                     "source_ref": p.name[:200],
                 }
             )
+    return data
+
+
+def import_corp_actions(engine: Engine, p: Path) -> int:
+    data = corp_action_rows(p)
+    t = _t(db.CorpAction)
+    s = _t(db.Security)
+    with engine.connect() as c:
+        ids = {
+            (r[1], r[2]): int(r[0])
+            for r in c.execute(
+                select(s.c.security_id, s.c.symbol, s.c.series).where(s.c.exchange == "NSE")
+            )
+        }
+    for row in data:
+        row["security_id"] = ids.get((row["symbol"], row["series"]))
     with engine.begin() as c:
         for i in range(0, len(data), 2000):
             c.execute(insert(t).values(data[i : i + 2000]).on_conflict_do_nothing())

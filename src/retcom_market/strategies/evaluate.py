@@ -25,6 +25,8 @@ from typing import Any
 
 from retcom_market import fundamentals as fe
 from retcom_market import lineage as lin
+from retcom_market import options_capability as opcap
+from retcom_market.advisor.paper import LiquidityCap
 from retcom_market.advisor.rules import Rules
 from retcom_market.backtest import gates as rg
 from retcom_market.backtest import stats
@@ -32,7 +34,7 @@ from retcom_market.backtest.walkforward import Window, wfe, windows
 from retcom_market.fundamentals import freshness
 from retcom_market.sim.rules import SimRules, cost_basis, provenance
 from retcom_market.strategies import engine, factors
-from retcom_market.strategies.base import Strategy, check_params, defaults
+from retcom_market.strategies.base import Params, Strategy, check_params, defaults
 
 THRESHOLDS = {
     "swing": rg.SWING,
@@ -58,6 +60,11 @@ def profit_factor(rs: Sequence[float]) -> float | None:
 
 
 LINEAGE_VERSION = "backtest-lineage.v2"
+UNIVERSE_METHOD = {
+    "instrument_master": "every NSE stock with an active NFO future today, plus the main indices",
+    "file": "a recorded universe replayed from a file (same members on every date)",
+    "universe_history": "point-in-time membership: a stock is offered only while a member",
+}
 MC_SEED = 7  # backtest/stats.monte_carlo default: reports are seeded, so they repeat
 ADJUSTMENT_POLICY = (
     "vendor back-adjusted for splits/bonuses as of each download (Angel One SmartAPI); no own "
@@ -82,6 +89,9 @@ def lineage(
     code: Mapping[str, Any] | None = None,
     env: Mapping[str, Any] | None = None,
     sim_rules: SimRules | None = None,
+    snapshot: Mapping[str, Any] | None = None,
+    execution: engine.Execution | None = None,
+    liquidity: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """The reproducibility manifest of one backtest (docs/DATA_LINEAGE.md §6), as ids and hashes.
 
@@ -118,6 +128,11 @@ def lineage(
     if data is None:
         missing.append("bars and universe not hashed (no dataset given)")
     else:
+        # Milestone E: hashes detect a changed bar file; only a dataset snapshot (md/registry.py)
+        # can give the old bars back, so a run without one is not reproducible later.
+        bars["snapshot"] = dict(snapshot) if snapshot else None
+        if not snapshot:
+            missing.append("bars not pinned to a dataset snapshot (backtest --snapshot)")
         minute = getattr(data.minute, "files_read", None)
         bars.update(
             files_hashed=True,
@@ -141,22 +156,50 @@ def lineage(
             calendar=_calendar(data),
         )
         members = [list(m) for m in data.universe]
+        hist = data.membership
+        pit_cov: dict[str, Any] | None = None
+        biased = True
+        if hist is not None:
+            days = [
+                d
+                for d in data.days_of("NIFTY")
+                if window is None or window["start"] <= d <= window["end"]
+            ]
+            pit_cov = {
+                "version": "universe-history.v1",
+                "name": hist.name,
+                "source": hist.source,
+                "sha256": hist.digest(),
+                "covers": {"from": hist.covers_from.isoformat(), "to": hist.covers_to.isoformat()},
+                **hist.coverage_of(days),
+            }
+            biased = pit_cov["days_static_fallback"] > 0 or not days
         universe = {
             "source": data.universe_source,
-            "method": "every NSE stock with an active NFO future today, plus the main indices",
-            "survivorship_biased": True,
+            "method": UNIVERSE_METHOD.get(data.universe_source, "unknown"),
+            "survivorship_biased": biased,
+            "point_in_time": pit_cov,
             "count": len(members),
             "sha256": lin.digest(members),
             "members": members,
         }
         if not members:
             missing.append("universe members not recorded")
-        caveats.append("universe: today's F&O list used for all past years (survivorship bias)")
+        if pit_cov is None:
+            caveats.append("universe: one static list used for all past years (survivorship bias)")
+        elif biased:
+            caveats.append(
+                f"universe: {pit_cov['days_static_fallback']} of {pit_cov['days']} sessions "
+                "outside the point-in-time history used the static list (survivorship bias)"
+            )
         if data.news:
             missing.append("news items are not hashed")
+    options = None
     if strategy is not None and "options" in strategy.needs:
         missing.append("option lot sizes come from today's instrument master (not replayable)")
         caveats.append("options are priced synthetically with today's lot sizes")
+        caveats.append("option results are research-only (options_capability.py)")
+        options = opcap.table()
     code = dict(code) if code is not None else lin.code_revision()
     env = dict(env) if env is not None else lin.environment()
     if code.get("commit") is None:
@@ -183,6 +226,11 @@ def lineage(
         "bars": bars,
         "universe": universe,
         "simulator": provenance(sim_rules),
+        "options_capability": options,
+        "execution": {
+            **(execution or engine.LEGACY).describe(),
+            "liquidity_events": dict(sorted((liquidity or {}).items())),
+        },
         "costs": {
             "model": "sim rules file (brokerage, STT, exchange, SEBI, stamp, GST): rules_version",
             "slippage": "impact_cost_pct per signal (default 0.05%)",
@@ -294,6 +342,44 @@ class WalkForward:
     pbo: float | None = None
 
 
+def liquidity_sensitivity(
+    strat: Strategy,
+    data: engine.Dataset,
+    rules: Rules,
+    start: date,
+    end: date,
+    params: Params | None,
+    base: engine.Execution,
+    caps: Sequence[Decimal | None],
+) -> list[dict[str, Any]]:
+    """The same backtest under several volume caps (same sizing, policies and data): how much
+    of the result depends on fills the market may not have had room for."""
+    out = []
+    for c in caps:
+        cap = (
+            None
+            if c is None
+            else LiquidityCap(
+                c,
+                base.cap.on_short if base.cap else "partial",
+                base.cap.missing_volume if base.cap else "reject",
+            )
+        )
+        ex = engine.Execution(cap=cap, position_value=base.position_value)
+        r = engine.run(strat, data, rules, start, end, params, execution=ex)
+        rep = report(r.trades, strat.style)
+        out.append(
+            {
+                "max_participation": None if c is None else str(c),
+                "trades": len(r.trades),
+                "expectancy_r": rep.get("expectancy_r"),
+                "net_pnl": str(sum((t.net for t in r.trades), Decimal(0))),
+                "liquidity_events": dict(sorted(r.liquidity.items())),
+            }
+        )
+    return out
+
+
 def walk_forward(
     strat: Strategy,
     data: engine.Dataset,
@@ -304,6 +390,7 @@ def walk_forward(
     test_days: int,
     purge_days: int,
     max_points: int = MAX_GRID,
+    execution: engine.Execution = engine.LEGACY,
 ) -> WalkForward:
     cands = grid(strat, max_points)
     out = WalkForward(strat.id, n_variants=len(cands))
@@ -312,12 +399,16 @@ def walk_forward(
     for w in windows(start, end, train_days, test_days, purge_days=purge_days):
         best, best_e, best_trades = defaults(strat), float("-inf"), 0
         for p in cands:
-            tr = engine.run(strat, data, rules, w.train_start, w.train_end, p).trades
+            tr = engine.run(
+                strat, data, rules, w.train_start, w.train_end, p, execution=execution
+            ).trades
             ev = expectancy([float(t.r) for t in tr])
             if ev is not None and len(tr) >= MIN_IS_TRADES and ev > best_e:
                 best, best_e, best_trades = p, ev, len(tr)
         test = {
-            i: engine.run(strat, data, rules, w.test_start, w.test_end, p).trades
+            i: engine.run(
+                strat, data, rules, w.test_start, w.test_end, p, execution=execution
+            ).trades
             for i, p in enumerate(cands)
         }
         for i, tr in test.items():

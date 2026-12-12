@@ -84,6 +84,22 @@ class SeriesReport:
         return asdict(self)
 
 
+# One definition of a bad bar, used by the audit and by the validated derived dataset
+# (md/registry.py). A bar is invalid when its high/low do not bound open and close, a price is
+# not positive, the volume is negative, or a value is missing.
+INVALID_OHLC = (
+    (pl.col("high") < pl.max_horizontal("open", "close"))
+    | (pl.col("low") > pl.min_horizontal("open", "close"))
+    | (pl.col("high") < pl.col("low"))
+)
+NON_POSITIVE = (
+    (pl.col("open") <= 0) | (pl.col("high") <= 0) | (pl.col("low") <= 0) | (pl.col("close") <= 0)
+)
+BAD_BAR = (
+    INVALID_OHLC | NON_POSITIVE | (pl.col("volume") < 0) | pl.any_horizontal(pl.all().is_null())
+).fill_null(True)
+
+
 def calendar_from(daily: pl.DataFrame) -> list[date]:
     """Proxy trading calendar: the IST dates that have a bar in ``daily`` (NIFTY by default)."""
     if daily.is_empty():
@@ -102,6 +118,28 @@ def _read(paths: Sequence[Path]) -> tuple[pl.DataFrame, int]:
     if not frames:
         return pl.DataFrame(schema=bulk.SCHEMA), 0
     return pl.concat(frames), misfiled
+
+
+def classify_jumps(
+    sessions: Sequence[date], closes: Sequence[float | None]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Close-to-close moves above ``JUMP_PCT``: (suspected corporate actions, large moves)."""
+    cas: list[dict[str, Any]] = []
+    moves: list[dict[str, Any]] = []
+    for i in range(1, len(closes)):
+        a, b = closes[i - 1], closes[i]
+        if a is None or b is None or a <= 0:
+            continue
+        r = b / a
+        if abs(r - 1) * 100 <= JUMP_PCT:
+            continue
+        near = _nearest_ratio(r)
+        item = {"session": sessions[i].isoformat(), "ratio": round(r, 4)}
+        if near is not None:
+            cas.append({**item, "nearest_ca_ratio": round(near, 4)})
+        else:
+            moves.append({**item, "change_pct": round((r - 1) * 100, 2)})
+    return cas, moves
 
 
 def _nearest_ratio(r: float) -> float | None:
@@ -131,10 +169,8 @@ def check_series(
     nulls = int(sum(df[c].null_count() for c in df.columns)) if rows else 0
     s = df.unique(subset="ts", keep="last").sort("ts").drop_nulls() if rows else df
     o, h, lo, c, v = (s[k] for k in ("open", "high", "low", "close", "volume"))
-    body_hi = s.select(pl.max_horizontal("open", "close")).to_series()
-    body_lo = s.select(pl.min_horizontal("open", "close")).to_series()
-    invalid = int(((h < body_hi) | (lo > body_lo) | (h < lo)).sum()) if s.height else 0
-    nonpos = int(((o <= 0) | (h <= 0) | (lo <= 0) | (c <= 0)).sum()) if s.height else 0
+    invalid = int(s.select(INVALID_OHLC.sum()).item()) if s.height else 0
+    nonpos = int(s.select(NON_POSITIVE.sum()).item()) if s.height else 0
     negvol = int((v < 0).sum()) if s.height else 0
     future = int((s["ts"] > now.astimezone(UTC)).sum()) if s.height else 0
     zero_vol = 0 if is_index else int((v == 0).sum()) if s.height else 0
@@ -167,17 +203,7 @@ def check_series(
             & (v == v.shift(1))
         )
         stale = 0 if is_index else int(same.fill_null(False).sum())
-        cf = c.cast(pl.Float64)
-        ratio = (cf / cf.shift(1)).to_list()
-        for d, r in zip(sessions.to_list(), ratio, strict=True):
-            if r is None or abs(r - 1) * 100 <= JUMP_PCT:
-                continue
-            near = _nearest_ratio(r)
-            item = {"session": d.isoformat(), "ratio": round(r, 4)}
-            if near is not None:
-                cas.append({**item, "nearest_ca_ratio": round(near, 4)})
-            else:
-                moves.append({**item, "change_pct": round((r - 1) * 100, 2)})
+        cas, moves = classify_jumps(sessions.to_list(), c.cast(pl.Float64).to_list())
     if not daily and s.height > 1:
         inside = (minutes >= SESSION_OPEN_MIN) & (minutes < SESSION_CLOSE_MIN)
         g = (

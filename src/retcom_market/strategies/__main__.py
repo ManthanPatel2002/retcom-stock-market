@@ -12,6 +12,7 @@ before the locked holdout (2024-12-01); ``end`` is clamped to the day before it.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
 import sys
@@ -19,6 +20,7 @@ import time
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -26,12 +28,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from retcom_market.advisor import db as adb
+from retcom_market.advisor.paper import LiquidityCap
 from retcom_market.advisor.rules import load_rules
 from retcom_market.md import bulk, quality
+from retcom_market.md.registry import Registry
 from retcom_market.md.settings import MdSettings
 from retcom_market.strategies import data as sdata
-from retcom_market.strategies import engine, evaluate
-from retcom_market.strategies.base import check_params
+from retcom_market.strategies import engine, evaluate, universe
+from retcom_market.strategies.base import Strategy, check_params
 from retcom_market.strategies.livesource import live_context as _live_context
 from retcom_market.strategies.livesource import lots as _lots
 from retcom_market.strategies.livesource import to_candidate as _to_candidate
@@ -74,7 +78,9 @@ def cmd_list() -> int:
     return 0
 
 
-def cmd_fundamentals_history(symbols: Sequence[str] | None, pause: float) -> int:
+def cmd_fundamentals_history(
+    symbols: Sequence[str] | None, pause: float, stage_only: bool = False
+) -> int:
     from retcom_market.advisor.data import fundamentals_yahoo as fy
 
     eng = _engine()
@@ -100,6 +106,16 @@ def cmd_fundamentals_history(symbols: Sequence[str] | None, pause: float) -> int
     out["fetched_at"] = datetime.now(UTC).isoformat()
     path = MdSettings().data_dir() / sdata.FUND_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
+    if stage_only:  # Milestone E: review with `fundamentals-refresh compare`, then promote
+        from retcom_market.fundamentals import refresh
+
+        try:
+            staged = refresh.stage(path, out, today=datetime.now(UTC).date())
+        except refresh.RefreshError as e:
+            print(f"fundamentals-history: not staged: {e}", file=sys.stderr)
+            return 2
+        print(f"fundamentals-history: staged {staged.name} (live file unchanged)")
+        return 0
     kept = sdata.archive_fundamentals(path)  # old backtests name the file they read by hash
     if kept:
         print(f"fundamentals-history: previous file kept as {kept.name}")
@@ -111,11 +127,38 @@ def cmd_fundamentals_history(symbols: Sequence[str] | None, pause: float) -> int
 
 
 def cmd_backtest(a: argparse.Namespace) -> int:
+    """``--offline``: no database at all (needs a recorded or point-in-time universe; no option
+    strategies, whose lot sizes come from the instrument master; nothing is saved).
+    ``--snapshot``: bars are read from that dataset snapshot (md/registry.py checkout)."""
     strat = REGISTRY[a.id]
+    if a.offline and not (a.universe_file or a.universe_history):
+        print("--offline needs --universe-file or --universe-history", file=sys.stderr)
+        return 2
+    if a.offline and "options" in strat.needs:
+        print("--offline: option strategies need lot sizes from the database", file=sys.stderr)
+        return 2
+    history = universe.load(Path(a.universe_history)) if a.universe_history else None
+    with contextlib.ExitStack() as stack:
+        bars_root, snap = None, None
+        if a.snapshot:
+            reg = Registry(MdSettings().data_dir() / "hist")
+            man = reg.load(a.snapshot)
+            bars_root = stack.enter_context(reg.view(man["id"]))
+            snap = {"id": man["id"], "files": man["summary"]["files"]}
+        return _backtest(a, strat, history, bars_root, snap)
+
+
+def _backtest(
+    a: argparse.Namespace,
+    strat: Strategy,
+    history: universe.UniverseHistory | None,
+    bars_root: Path | None,
+    snap: dict[str, Any] | None,
+) -> int:
     start = date.fromisoformat(a.start) if a.start else DEFAULT_START[strat.style]
     end = min(date.fromisoformat(a.end) if a.end else LAST_RESEARCH_DAY, LAST_RESEARCH_DAY)
-    eng = _engine()
-    lots = _lots(eng)
+    eng = None if a.offline else _engine()
+    lots = {} if eng is None else _lots(eng)
     t0 = time.time()
     data = sdata.build(
         eng,
@@ -128,15 +171,25 @@ def cmd_backtest(a: argparse.Namespace) -> int:
         legacy_zero=a.fund_legacy_zero,
         fundamentals_max_age_days=a.fund_max_age_days,
         jobs=sdata.universe_file(Path(a.universe_file)) if a.universe_file else None,
+        history=history,
+        bars_root=bars_root,
     )
     if "NIFTY" not in data.index:
         print("no NIFTY history yet: run `python -m retcom_market.md bulk` first", file=sys.stderr)
         return 2
     rules = load_rules()
     cov = sdata.coverage(data)
+    ex = _execution(a)
+    liquidity: dict[str, int] = {}
+    if a.liquidity_sensitivity:
+        rep_s = evaluate.liquidity_sensitivity(
+            strat, data, rules, start, end, _params(a.param), ex, SENSITIVITY_CAPS
+        )
+        print(json.dumps({"liquidity_sensitivity": rep_s}, indent=1, default=str))
+        return 0
     if a.walk_forward:
         tr, te, pu = WF[strat.style]
-        wf = evaluate.walk_forward(strat, data, rules, start, end, tr, te, pu)
+        wf = evaluate.walk_forward(strat, data, rules, start, end, tr, te, pu, execution=ex)
         rep = evaluate.report(wf.oos_trades, strat.style, wf.n_variants, wf.pbo)
         rep["walk_forward"] = {
             "windows": wf.windows,
@@ -151,7 +204,8 @@ def cmd_backtest(a: argparse.Namespace) -> int:
         trades = wf.oos_trades
         kind = "walk_forward"
     else:
-        r = engine.run(strat, data, rules, start, end, _params(a.param))
+        r = engine.run(strat, data, rules, start, end, _params(a.param), execution=ex)
+        liquidity = r.liquidity
         rep = evaluate.report(r.trades, strat.style)
         rep["signals"], rep["expired"], rep["skipped_busy"] = r.signals, r.expired, r.skipped_busy
         params = {k: str(v) for k, v in r.params.items()}
@@ -168,13 +222,85 @@ def cmd_backtest(a: argparse.Namespace) -> int:
         window={"start": start, "end": end, "warm_up_start": sdata.warm_start(start)},
         trades=trades,
         sim_rules=rules.sim,
+        snapshot=snap,
+        execution=ex,
+        liquidity=liquidity,
     )
     rep["technical_only"] = bool(a.technical_only)
     rep["recent_trades"] = [t.as_dict() for t in trades[-200:]]
     rep["seconds"] = round(time.time() - t0, 1)
     _print(strat.id, kind, start, end, rep)
-    if not a.no_save:
+    if not a.no_save and not a.offline:
         _save(strat.id, kind, start, end, params, rep, trades)
+    return 0
+
+
+SENSITIVITY_CAPS = (None, Decimal("0.10"), Decimal("0.05"), Decimal("0.01"))
+
+
+def _execution(a: argparse.Namespace) -> engine.Execution:
+    cap = (
+        LiquidityCap(Decimal(a.max_participation), a.on_short, a.missing_volume)
+        if a.max_participation
+        else None
+    )
+    value = Decimal(a.position_value) if a.position_value else None
+    return engine.Execution(cap=cap, position_value=value)
+
+
+def cmd_fundamentals_refresh(a: argparse.Namespace) -> int:
+    """Review and promote a staged fundamentals download (fundamentals/refresh.py)."""
+    from retcom_market.fundamentals import refresh
+
+    live = Path(a.live) if a.live else MdSettings().data_dir() / sdata.FUND_FILE
+    try:
+        if a.action == "compare":
+            strats = [s.id for s in REGISTRY.values() if "fundamentals" in s.needs]
+            rep = refresh.compare(
+                live, Path(a.staged), strategies=strats, today=datetime.now(UTC).date()
+            )
+        else:
+            rep = refresh.promote(
+                live, Path(a.staged), confirm_sha256=a.confirm_sha256, now=datetime.now(UTC)
+            )
+    except (refresh.RefreshError, OSError, ValueError) as e:
+        print(f"fundamentals-refresh {a.action}: {e}", file=sys.stderr)
+        return 2
+    print(json.dumps(rep, indent=1, default=str))
+    return 0 if rep.get("valid", True) else 1
+
+
+def cmd_universe(a: argparse.Namespace) -> int:
+    """Point-in-time universe files (strategies/universe.py): import a CSV you prepared from
+    official lists, or check a file. Local files only."""
+    try:
+        if a.action == "import-csv":
+            h = universe.import_csv(
+                Path(a.csv).read_text(encoding="utf-8"),
+                name=a.name,
+                covers_from=date.fromisoformat(a.covers_from),
+                covers_to=date.fromisoformat(a.covers_to),
+                source=a.source,
+            )
+            digest = universe.save(h, Path(a.out), datetime.now(UTC).isoformat())
+        else:
+            h = universe.load(Path(a.file))
+            digest = h.digest()
+    except (universe.UniverseError, ValueError, OSError) as e:
+        print(f"universe {a.action}: {e}", file=sys.stderr)
+        return 2
+    print(
+        json.dumps(
+            {
+                "name": h.name,
+                "sha256": digest,
+                "covers": [h.covers_from.isoformat(), h.covers_to.isoformat()],
+                "intervals": len(h.members),
+                "instruments": len(h.instruments()),
+            },
+            indent=1,
+        )
+    )
     return 0
 
 
@@ -307,6 +433,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     fh = sub.add_parser("fundamentals-history")
     fh.add_argument("--symbols", default="")
     fh.add_argument("--pause", type=float, default=1.0)
+    fh.add_argument(
+        "--stage",
+        action="store_true",
+        help="write a staged file for review instead of replacing the live one",
+    )
+    fr = sub.add_parser("fundamentals-refresh", help="compare / promote a staged download")
+    fra = fr.add_subparsers(dest="action", required=True)
+    frc = fra.add_parser("compare")
+    frc.add_argument("staged")
+    frc.add_argument("--live", default="")
+    frp = fra.add_parser("promote")
+    frp.add_argument("staged")
+    frp.add_argument("--confirm-sha256", required=True, help="the staged sha256 from compare")
+    frp.add_argument("--live", default="")
     b = sub.add_parser("backtest")
     b.add_argument("--id", required=True, choices=sorted(REGISTRY))
     b.add_argument("--start", default="")
@@ -332,6 +472,36 @@ def main(argv: Sequence[str] | None = None) -> int:
         default="",
         help="replay the universe recorded in an earlier report (lineage.universe.members)",
     )
+    b.add_argument(
+        "--universe-history", default="", help="point-in-time universe (universe-history.v1)"
+    )
+    b.add_argument("--snapshot", default="", help="read bars from this dataset snapshot id")
+    b.add_argument("--offline", action="store_true", help="no database; nothing is saved")
+    b.add_argument(
+        "--max-participation",
+        default="",
+        help="fill at most this share of each bar's volume, e.g. 0.05 (default: no cap)",
+    )
+    b.add_argument("--on-short", choices=["partial", "reject"], default="partial")
+    b.add_argument("--missing-volume", choices=["reject", "ignore"], default="reject")
+    b.add_argument(
+        "--position-value", default="", help="rupees per trade (default: fixed 100 units)"
+    )
+    b.add_argument(
+        "--liquidity-sensitivity",
+        action="store_true",
+        help="compare no cap, 10%%, 5%% and 1%% participation (prints; nothing saved)",
+    )
+    un = sub.add_parser("universe", help="point-in-time universe files: import-csv / check")
+    una = un.add_subparsers(dest="action", required=True)
+    ic = una.add_parser("import-csv")
+    ic.add_argument("csv")
+    ic.add_argument("--name", required=True)
+    ic.add_argument("--covers-from", required=True)
+    ic.add_argument("--covers-to", required=True)
+    ic.add_argument("--source", required=True, help="where the lists came from (cited)")
+    ic.add_argument("--out", required=True)
+    una.add_parser("check").add_argument("file")
     fa = sub.add_parser("fundamentals-audit", help="read-only FD-3 report on the history file")
     fa.add_argument("--file", default="", help="default: the md data dir history file")
     da = sub.add_parser("data-audit", help="read-only bar quality report on the Parquet store")
@@ -357,11 +527,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if a.cmd == "data-audit":
         return cmd_data_audit(a)
+    if a.cmd == "universe":
+        return cmd_universe(a)
     if a.cmd == "fundamentals-history":
         syms = [x.strip().upper() for x in a.symbols.split(",") if x.strip()]
         if any(not x.replace("&", "").replace("-", "").isalnum() for x in syms):
             p.error("bad symbol")
-        return cmd_fundamentals_history(syms or None, a.pause)
+        return cmd_fundamentals_history(syms or None, a.pause, stage_only=a.stage)
+    if a.cmd == "fundamentals-refresh":
+        return cmd_fundamentals_refresh(a)
     for d in (a.start, a.end):
         if d:
             try:
@@ -372,6 +546,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         check_params(REGISTRY[a.id], _params(a.param))
     except (ValueError, ArithmeticError) as e:
         p.error(f"bad --param: {e}")
+    try:
+        _execution(a)
+    except (ValueError, ArithmeticError) as e:
+        p.error(f"bad --max-participation / --position-value: {e}")
+    if a.liquidity_sensitivity and a.walk_forward:
+        p.error("--liquidity-sensitivity runs plain backtests: drop --walk-forward")
     return cmd_backtest(a)
 
 

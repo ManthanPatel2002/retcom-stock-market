@@ -23,6 +23,7 @@ from retcom_market.fundamentals import pit as fe_pit
 from retcom_market.md import bulk
 from retcom_market.strategies import factors
 from retcom_market.strategies.engine import IST, Dataset
+from retcom_market.strategies.universe import UniverseHistory
 
 FUND_FILE = "fundamentals_hist.json"
 INDEX_NAMES = {j[0] for j in bulk.INDEX_JOBS}
@@ -318,12 +319,22 @@ def build(
     legacy_zero: LegacyZero = "as_reported",
     fundamentals_max_age_days: int | None = None,
     jobs: Sequence[bulk.Job] | None = None,
+    history: UniverseHistory | None = None,
+    bars_root: Path | None = None,
 ) -> Dataset:
-    """``jobs``: a recorded universe (``universe_file``); default: today's instrument master
-    (survivorship-biased for past years: docs/BACKTEST_BIAS_AUDIT.md)."""
-    root = data_dir / "hist"
+    """``jobs``: a recorded universe (``universe_file``); ``history``: a point-in-time universe
+    (strategies/universe.py: every instrument that was ever a member is loaded, the engine
+    offers only members per day) plus any index ``jobs``; default: today's instrument master
+    (survivorship-biased for past years: docs/BACKTEST_BIAS_AUDIT.md). ``bars_root``: read
+    bars from a dataset checkout (md/registry.py) instead of ``data_dir / "hist"``."""
+    root = bars_root or data_dir / "hist"
     source = "file" if jobs is not None else "instrument_master"
-    if jobs is not None:
+    if history is not None:
+        idx_jobs = [j for j in (jobs or bulk.universe_indices()) if j.is_index]
+        names = {j.name for j in history.instruments()}
+        jobs = history.instruments() + [j for j in idx_jobs if j.name not in names]
+        source = "universe_history"
+    elif jobs is not None:
         jobs = list(jobs)
     elif engine is not None:
         jobs = bulk.universe(engine)
@@ -346,6 +357,7 @@ def build(
         universe=[(j.name, j.exchange, j.token, j.is_index) for j in sorted(jobs)],
         universe_source=source,
         load_issues=issues,
+        membership=history,
     )
 
 

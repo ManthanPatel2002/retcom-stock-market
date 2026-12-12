@@ -18,9 +18,11 @@ import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as dtime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 import polars as pl
 from sqlalchemy import select
@@ -28,6 +30,9 @@ from sqlalchemy.engine import Engine
 
 from retcom_market.md import db
 from retcom_market.md.backfill import Fetch, backfill
+
+if TYPE_CHECKING:
+    from retcom_market.md.registry import Registry
 
 INDEX_JOBS: tuple[tuple[str, str, str], ...] = (
     ("NIFTY", "NSE", "99926000"),
@@ -37,6 +42,7 @@ INDEX_JOBS: tuple[tuple[str, str, str], ...] = (
     ("INDIAVIX", "NSE", "99926017"),
     ("SENSEX", "BSE", "99919000"),
 )
+IST_TZ = ZoneInfo("Asia/Kolkata")
 SCHEMA: dict[str, pl.DataType] = {
     "ts": pl.Datetime("us", "UTC"),
     "open": pl.Decimal(18, 6),
@@ -96,8 +102,33 @@ def fo_stock_jobs(engine: Engine) -> list[Job]:
     return sorted(Job(str(sym).removesuffix("-EQ"), "NSE", str(tok)) for sym, tok in rows)
 
 
+def universe_indices() -> list[Job]:
+    """The index jobs alone (no database needed)."""
+    return [Job(n, ex, tok, is_index=True) for n, ex, tok in INDEX_JOBS]
+
+
 def universe(engine: Engine) -> list[Job]:
-    return [Job(*j, is_index=True) for j in INDEX_JOBS] + fo_stock_jobs(engine)
+    return universe_indices() + fo_stock_jobs(engine)
+
+
+# A daily bar is final only after the session: before this IST time the vendor returns the
+# session's bar so far (seen on 2026-12-07: a 13:00 IST run stored part-day bars that later runs
+# never replaced, because they resume after the last fetch). Milestone E.
+DAILY_FINAL_IST = dtime(16, 0)
+# Each daily run re-fetches this many days before its resume point, so a provisional or revised
+# recent bar is replaced by the vendor's final one (the registry keeps and logs the old file).
+REFETCH_DAYS: dict[str, int] = {"ONE_DAY": 5}
+
+
+def unfinished(ts: datetime, interval: str, now: datetime) -> bool:
+    """True for a bar that is still forming at ``now``: today's daily bar before
+    ``DAILY_FINAL_IST``, or the current (or a future) minute."""
+    if interval == "ONE_DAY":
+        n = now.astimezone(IST_TZ)
+        day = ts.astimezone(IST_TZ).date()  # daily bars are stamped at IST midnight
+        return day > n.date() or (day == n.date() and n.time() < DAILY_FINAL_IST)
+    step = {"ONE_MINUTE": 60, "FIVE_MINUTE": 300}.get(interval, 60)
+    return ts.astimezone(UTC) + timedelta(seconds=step) > now.astimezone(UTC)
 
 
 def path_for(root: Path, exchange: str, interval: str, token: str, year: int) -> Path:
@@ -105,12 +136,27 @@ def path_for(root: Path, exchange: str, interval: str, token: str, year: int) ->
 
 
 class ParquetSink:
-    def __init__(self, root: Path, interval: str) -> None:
-        self.root, self.interval = root, interval
+    """Writes downloaded candles into the year files. With a ``registry`` (md/registry.py) every
+    rewrite is logged and a file whose existing bars change is preserved before it is replaced;
+    a download identical to what is stored is not written at all."""
+
+    def __init__(
+        self,
+        root: Path,
+        interval: str,
+        registry: Registry | None = None,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self.root, self.interval, self.registry, self.now = root, interval, registry, now
+        self.dropped_unfinished = 0  # bars still forming at write time: never stored
 
     def __call__(self, token: str, exchange: str, candles: Sequence[Any]) -> None:
         by_year: dict[int, list[Any]] = defaultdict(list)
+        at = self.now()
         for c in candles:
+            if unfinished(c.ts, self.interval, at):
+                self.dropped_unfinished += 1
+                continue
             by_year[c.ts.astimezone(UTC).year].append(c)
         for year, cs in by_year.items():
             p = path_for(self.root, exchange, self.interval, token, year)
@@ -125,11 +171,21 @@ class ParquetSink:
                 },
                 schema=SCHEMA,
             )
-            if p.exists():
-                new = pl.concat([pl.read_parquet(p), new])
+            merged = new
+            old = pl.read_parquet(p) if p.exists() else None
+            if old is not None:
+                merged = pl.concat([old, new])
+            merged = merged.unique(subset="ts", keep="last").sort("ts")
+            if old is not None:
+                if old.equals(merged):
+                    continue  # nothing new: keep the file (and its hash) as it is
+                if self.registry is not None:
+                    self.registry.record_rewrite(
+                        p, old, merged, writer=f"md.bulk:{self.interval}", now=datetime.now(UTC)
+                    )
             p.parent.mkdir(parents=True, exist_ok=True)
             tmp = p.with_suffix(".tmp")
-            new.unique(subset="ts", keep="last").sort("ts").write_parquet(tmp)
+            merged.write_parquet(tmp)
             tmp.replace(p)
 
 
@@ -177,12 +233,19 @@ async def run(
     deadline: float | None = None,
     clock: Callable[[], float] = time.time,
     retry_pause_s: float = RETRY_PAUSE_S,
+    refetch_days: int | None = None,
 ) -> BulkResult:
     """Download each job in turn; once ``deadline`` (epoch s) passes, start no new job. Jobs that
     failed (usually transient rate limits) get one more pass at the end; each resumes where it
     stopped, so nothing already saved is fetched twice."""
     out = BulkResult()
     todo = list(jobs)
+    back = timedelta(days=REFETCH_DAYS.get(interval, 0) if refetch_days is None else refetch_days)
+
+    def refetch(token: str, exchange: str, key: str) -> datetime | None:
+        done = sync_get(token, exchange, key)
+        return None if done is None else done - back
+
     for attempt in (1, 2):
         failed: list[Job] = []
         if attempt == 2 and todo and retry_pause_s:
@@ -194,7 +257,7 @@ async def run(
             r = await backfill(
                 fetch,
                 sink,
-                sync_get,
+                refetch,
                 sync_set,
                 j.token,
                 j.exchange,

@@ -59,7 +59,8 @@ def test_fund_results_day_only_day_after_filing() -> None:
     s, p = at.FundResultsDay(), defaults(at.FundResultsDay())
     daily = bars_until(DAY - timedelta(days=1), 60, lambda i: 1000 + (i % 2) * 20, vol=1_000_000)
     m = minute_bars(DAY, D(1045), D("0.2"), n=15, vol=30_000)  # ~2.5% gap
-    filed = {**GOOD, "filed_on": DAY - timedelta(days=1)}
+    # filed_on is the loader's usable-from day (results date + 1): results DAY-1 → DAY
+    filed = {**GOOD, "filed_on": DAY}
     sig = s.signals(
         ctx(DAY, {"ABC": daily}, {"NIFTY": NIFTY_UP}, fundamentals={"ABC": filed}, **_orb_kw(m)), p
     )
@@ -71,8 +72,8 @@ def test_fund_results_day_only_day_after_filing() -> None:
         ctx(DAY, {"ABC": d2}, {"NIFTY": NIFTY_UP}, fundamentals={"ABC": wk}, **_orb_kw(m)), p
     )
     assert len(sig) == 1
-    # filed today (time unknown) → not yet: no look-ahead
-    today = {**GOOD, "filed_on": DAY}
+    # results today (time unknown, usable from DAY+1) → not yet: no look-ahead
+    today = {**GOOD, "filed_on": DAY + timedelta(days=1)}
     assert (
         s.signals(
             ctx(
@@ -90,6 +91,26 @@ def test_fund_results_day_only_day_after_filing() -> None:
         )
         == []
     )
+
+
+def test_fund_results_day_trades_the_first_session_the_results_are_usable() -> None:
+    """``filed_on`` from the loader is already the usable-from date (results date + 1 day,
+    advisor/data/fundamentals_yahoo.filed_on), so the trade is on the first session on or
+    after it, not one session later (Milestone E fix)."""
+    s, p = at.FundResultsDay(), defaults(at.FundResultsDay())
+    daily = bars_until(DAY - timedelta(days=1), 60, lambda i: 1000 + (i % 2) * 20, vol=1_000_000)
+    m = minute_bars(DAY, D(1045), D("0.2"), n=15, vol=30_000)
+
+    def fires(filed_on: date, bars: list[Bar]) -> bool:
+        row = {**GOOD, "filed_on": filed_on}
+        c = ctx(DAY, {"ABC": bars}, {"NIFTY": NIFTY_UP}, fundamentals={"ABC": row}, **_orb_kw(m))
+        return bool(s.signals(c, p))
+
+    assert fires(DAY, daily)  # results yesterday → usable today → trade today
+    assert not fires(DAY - timedelta(days=1), daily)  # usable since yesterday: second session
+    weekend = bars_until(DAY - timedelta(days=2), 60, lambda i: 1000 + (i % 2) * 20, vol=1_000_000)
+    assert fires(DAY - timedelta(days=1), weekend)  # usable on a day with no session → today
+    assert not fires(DAY + timedelta(days=1), daily)  # results today, time unknown: not yet
 
 
 def test_tech_52wk_breakout_port() -> None:

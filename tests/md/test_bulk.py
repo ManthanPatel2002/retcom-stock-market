@@ -99,9 +99,11 @@ def test_sink_splits_years_merges_and_dedups(tmp_path: Path) -> None:
 def test_run_resumes_and_stops_at_deadline(tmp_path: Path) -> None:
     sync: dict[tuple[str, str, str], datetime] = {}
     calls: list[str] = []
+    froms: dict[str, list[datetime]] = {}
 
     async def fetch(ex: str, tok: str, iv: str, a: datetime, b: datetime) -> list[Candle]:
         calls.append(tok)
+        froms.setdefault(tok, []).append(a)
         return [c(a, "10")]
 
     def sget(t: str, e: str, i: str) -> datetime | None:
@@ -119,10 +121,16 @@ def test_run_resumes_and_stops_at_deadline(tmp_path: Path) -> None:
     )
     assert r.done == ["A", "B"] and r.stopped_at_deadline and calls.count("1") == 2  # 2 windows
     calls.clear()
+    froms.clear()
     r2 = asyncio.run(
         bulk.run(jobs, fetch, sink, sget, sset, "ONE_DAY", start, end, retry_pause_s=0)
     )
-    assert r2.done == ["A", "B", "C"] and calls == ["3", "3"]  # A, B already complete
+    # A and B are complete: they only re-fetch the last REFETCH_DAYS (Milestone E: a provisional
+    # recent bar is replaced by the final one); C starts from the beginning (2 windows)
+    assert r2.done == ["A", "B", "C"] and calls == ["1", "2", "3", "3"]
+    back = timedelta(days=bulk.REFETCH_DAYS["ONE_DAY"])
+    assert froms["1"] == [end - back] and froms["2"] == [end - back]
+    assert froms["3"][0] == start
     assert set(sync) == {(t, "NSE", "pq:ONE_DAY") for t in ("1", "2", "3")}  # own resume key
 
 
@@ -183,3 +191,23 @@ def test_failed_job_gets_a_second_pass(tmp_path: Path) -> None:
         )
     )
     assert r.done == ["A", "B"] and r.failed == []
+
+
+def test_a_daily_bar_still_forming_is_never_stored(tmp_path: Path) -> None:
+    # the 2026-12-07 case: a 13:00 IST run got the session's bar so far
+    session = datetime(2026, 12, 6, 18, 30, tzinfo=UTC)  # IST midnight of 2026-12-07
+    midday = datetime(2026, 12, 7, 7, 30, tzinfo=UTC)  # 13:00 IST
+    evening = datetime(2026, 12, 7, 11, 0, tzinfo=UTC)  # 16:30 IST
+    assert bulk.unfinished(session, "ONE_DAY", midday)
+    assert not bulk.unfinished(session, "ONE_DAY", evening)
+    assert not bulk.unfinished(session - timedelta(days=1), "ONE_DAY", midday)
+    sink = bulk.ParquetSink(tmp_path, "ONE_DAY", now=lambda: midday)
+    sink("1", "NSE", [c(session - timedelta(days=1), "10"), c(session, "11")])
+    df = bulk.load(tmp_path, "NSE", "ONE_DAY", "1", date(2026, 12, 1), date(2026, 12, 31))
+    assert df.height == 1 and sink.dropped_unfinished == 1
+
+
+def test_the_current_minute_is_not_stored_but_closed_minutes_are(tmp_path: Path) -> None:
+    now = datetime(2026, 12, 7, 5, 0, 30, tzinfo=UTC)
+    assert bulk.unfinished(datetime(2026, 12, 7, 5, 0, tzinfo=UTC), "ONE_MINUTE", now)
+    assert not bulk.unfinished(datetime(2026, 12, 7, 4, 59, tzinfo=UTC), "ONE_MINUTE", now)

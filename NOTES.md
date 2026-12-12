@@ -130,7 +130,22 @@
   agents/lineage.py agent-lineage.v1 in recommendation provenance (prompt-file hashes, declared model). Bias guard
   tests. 876 tests pass, ruff/format/mypy clean. Docs: workspace docs/MILESTONE_D_REPORT.md, BACKTEST_BIAS_AUDIT.md,
   HISTORICAL_DATA_QUALITY.md, DATA_LINEAGE.md §5-7, FUNDAMENTALS.md §6, CONTRACTS.md §7.
+- 2026-12-12 (Milestone E, branch feat/milestone-e-platform-completion): md/registry.py dataset registry (snapshots,
+  preserved versions, changes.jsonl, verify/checkout/view, validated derivatives; `md dataset ...`; manifest paths and
+  hashes checked on load); md/bulk.py no unfinished bars (daily before 16:00 IST, forming minute) + 5-day daily refetch
+  (`--refetch-days`), summary shows unfinished_bars_skipped; md/adjustment.py adjustment status + vintage comparison
+  (`md adjustment`; found DQ-3 part-day bars on 2026-12-07); strategies/universe.py PIT universe (universe-history.v1,
+  CSV import, hist.index_membership adapter, per-day selection, coverage in lineage; `strategies universe ...`,
+  `backtest --universe-history/--snapshot/--offline`); advisor/paper.LiquidityCap + engine.Execution (optional volume
+  cap, rupee sizing, `--liquidity-sensitivity`; legacy trade lists identical on real data); fund_results_day timing fix
+  (first usable session; test first); fundamentals/refresh.py (stage/compare/promote; `fundamentals-history --stage`,
+  `fundamentals-refresh`); options_capability.py (in option manifests); ml/ research-only foundation; synthetic E2E
+  lifecycle test with a no-network guard; 8 knowledge topics with metadata. 934 tests pass (904 + 30 skipped without a
+  test DB), ruff/format/mypy clean, pip-audit clean. Docs: workspace docs/FINAL_PLATFORM_COMPLETION_REPORT.md.
 ## Next
+- Milestone E decisions (docs/FINAL_PLATFORM_COMPLETION_REPORT.md): re-backtest fund_results_day versions (timing fix);
+  supply corporate-action and index/F&O membership files (manual, official); make `fundamentals-history --stage` the
+  default; run `md dataset snapshot` before the first bulk run on E code (the 5-day refetch replaces part-day bars).
 - Milestones M1/B/C/D: merge/deploy (user decision). After a deliberate event change:
   `UPDATE_CONTRACTS=1 pytest tests/advisor/test_ui_events.py tests/sim/test_paper_events.py` and copy the fixtures to the frontend.
 - D decisions pending (docs/MILESTONE_D_REPORT.md §11): freshness policy on/off, fund_results_day lag (FD-6, lifecycle),

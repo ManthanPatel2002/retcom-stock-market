@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import re
 import signal
@@ -167,7 +168,10 @@ async def cmd_bulk(s: MdSettings, a: argparse.Namespace) -> int:
     jobs = bulk.universe(eng)
     if a.limit:
         jobs = jobs[: a.limit]
-    sink = bulk.ParquetSink(s.data_dir() / "hist", a.interval)
+    from retcom_market.md.registry import Registry
+
+    root = s.data_dir() / "hist"
+    sink = bulk.ParquetSink(root, a.interval, registry=Registry(root))  # versions on rewrite
     try:
         await c.login()
         r = await bulk.run(
@@ -180,13 +184,15 @@ async def cmd_bulk(s: MdSettings, a: argparse.Namespace) -> int:
             start,
             now,
             deadline=deadline_epoch(a.stop_at, now) if a.stop_at else None,
+            refetch_days=a.refetch_days,
         )
     finally:
         await c.close()
         await redis.aclose()
     print(
         f"bulk {a.interval}: {len(r.done)}/{len(jobs)} done, {len(r.failed)} failed, "
-        f"{r.candles} candles, stopped_at_deadline={r.stopped_at_deadline}"
+        f"{r.candles} candles, stopped_at_deadline={r.stopped_at_deadline}, "
+        f"unfinished_bars_skipped={sink.dropped_unfinished}"
     )
     if r.failed:
         print("failed (retried next run):", ",".join(r.failed[:30]))
@@ -266,6 +272,65 @@ async def cmd_replay(s: MdSettings, a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_dataset(a: argparse.Namespace) -> int:
+    """Dataset registry (md/registry.py): snapshots, verification, checkouts, derived datasets,
+    change log. Local files only: no broker, no database, no network."""
+    from retcom_market.md.registry import Registry, RegistryError, drop_bad_bars, now_utc
+
+    store = Path(a.root) if a.root else MdSettings().data_dir() / "hist"
+    reg = Registry(store, Path(a.registry) if a.registry else None)
+    try:
+        if a.action == "snapshot":
+            m = reg.snapshot(
+                now=now_utc(),
+                note=a.note,
+                intervals=a.interval or None,
+                tokens=set(a.token) if a.token else None,
+            )
+            out: Any = {k: m[k] for k in ("id", "created_at", "note", "summary", "scope")}
+        elif a.action == "verify":
+            out = reg.verify(a.ref)
+        elif a.action == "list":
+            out = [
+                {k: m[k] for k in ("id", "created_at", "note", "summary")} for m in reg.snapshots()
+            ]
+        elif a.action == "log":
+            out = reg.changes()[-a.limit :]
+        elif a.action == "checkout":
+            out = reg.checkout(a.ref, Path(a.dest))
+        else:
+            d = reg.derive(a.ref, "validated-bars", "v1", drop_bad_bars, now=now_utc())
+            out = {k: d[k] for k in ("id", "parents", "transform", "created_at")}
+            out["files_with_drops"] = len(d["notes"])
+    except RegistryError as e:
+        print(f"dataset {a.action}: {e}")
+        return 2
+    print(json.dumps(out, indent=1))
+    return 0 if a.action != "verify" or out["recoverable"] else 1
+
+
+def cmd_adjustment(a: argparse.Namespace) -> int:
+    """Read-only adjustment report (md/adjustment.py): status per series from corporate-action
+    files you downloaded by hand, plus a vintage check against the advisor bar cache."""
+    from retcom_market.hist.importers import corp_action_rows
+    from retcom_market.md import adjustment
+
+    store = Path(a.root) if a.root else MdSettings().data_dir() / "hist"
+    cache = (
+        Path(a.cache) if a.cache else MdSettings().data_dir().parent / "advisor/cache/universe.json"
+    )
+    acts = [
+        x for f in a.actions or [] for x in adjustment.actions_from_rows(corp_action_rows(Path(f)))
+    ]
+    rep = adjustment.report(store, now=datetime.now(UTC), cache=cache, actions=acts)
+    if a.out:
+        Path(a.out).write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    print(
+        json.dumps({k: rep[k] for k in ("report_version", "cache", "actions", "summary")}, indent=1)
+    )
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="retcom_market.md")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -284,13 +349,47 @@ def main(argv: Sequence[str] | None = None) -> int:
     bk.add_argument("--since", default="2000-01-01", help="UTC date; resumes from sync state")
     bk.add_argument("--stop-at", default="", help="IST HH:MM: start no new symbol after this")
     bk.add_argument("--limit", type=int, default=0, help="first N jobs only (testing)")
+    bk.add_argument(
+        "--refetch-days",
+        type=int,
+        default=None,
+        help="re-download this many days before the resume point (default: 5 daily, 0 minute); "
+        "replaced bars are kept and logged by the dataset registry",
+    )
     sv = sub.add_parser("serve")
     sv.add_argument("--record", default="", help="underlyings for the F&O recorder")
     sv.add_argument("--holdings", action="store_true", help="poll read-only demat holdings")
     r = sub.add_parser("replay")
     r.add_argument("file")
     r.add_argument("--speed", type=float, default=0.0)
+    ds = sub.add_parser("dataset", help="dataset registry: snapshot / verify / list / log ...")
+    ds.add_argument("--root", default="", help="bar store (default: md data dir hist/)")
+    ds.add_argument("--registry", default="", help="registry dir (default: <store>_registry)")
+    dsa = ds.add_subparsers(dest="action", required=True)
+    sn = dsa.add_parser("snapshot")
+    sn.add_argument("--interval", action="append", choices=["ONE_DAY", "ONE_MINUTE"])
+    sn.add_argument("--token", action="append", help="numeric token (repeatable)")
+    sn.add_argument("--note", default="")
+    dsa.add_parser("verify").add_argument("ref")
+    dsa.add_parser("list")
+    lg = dsa.add_parser("log")
+    lg.add_argument("--limit", type=int, default=50)
+    co = dsa.add_parser("checkout")
+    co.add_argument("ref")
+    co.add_argument("dest")
+    dsa.add_parser("derive-validated").add_argument("ref")
+    aj = sub.add_parser("adjustment", help="read-only price adjustment / vintage report")
+    aj.add_argument("--root", default="")
+    aj.add_argument("--cache", default="", help="advisor bar cache (universe.json)")
+    aj.add_argument("--actions", action="append", help="NSE corporate actions CSV (repeatable)")
+    aj.add_argument("--out", default="")
     a = p.parse_args(argv)
+    if a.cmd == "adjustment":
+        return cmd_adjustment(a)
+    if a.cmd == "dataset":
+        if any(not t.isdigit() for t in getattr(a, "token", None) or []):
+            p.error("token must be numeric")
+        return cmd_dataset(a)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     if a.cmd == "backfill" and not a.token.isdigit():
         p.error("token must be numeric")
@@ -306,6 +405,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             p.error("--stop-at must be HH:MM")
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", a.since):
             p.error("--since must be YYYY-MM-DD")
+        if a.refetch_days is not None and not 0 <= a.refetch_days <= 400:
+            p.error("--refetch-days must be 0..400")
         return asyncio.run(cmd_bulk(s, a))
     if a.cmd == "serve":
         return asyncio.run(cmd_serve(s, a))

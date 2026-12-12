@@ -65,6 +65,33 @@ class PaperInput:
     # Fill class of the bars when they are not the traded instrument's own prices (synthetic
     # options run on the index path: index-future spread, the option spread is applied there).
     fill_segment: Segment | None = None
+    # Milestone E, optional liquidity cap (knowledge 18-market-microstructure/
+    # liquidity-spread-slippage.md: participation = order qty / volume). None = legacy fills.
+    liquidity: LiquidityCap | None = None
+    # False when the bars are not the traded instrument (synthetic options on the index path):
+    # their volume says nothing about the instrument, so the missing-volume policy applies.
+    volume_known: bool = True
+
+
+@dataclass(frozen=True)
+class LiquidityCap:
+    """At most ``max_participation`` of a bar's volume fills (entry, stop and target exits;
+    the rest waits for later bars). A bar with zero volume fills nothing. Forced exits
+    (invalidation, square-off, time stop) are never capped: they are counted instead.
+    ``on_short``: an entry bar that cannot fill the whole quantity either fills what it can
+    (``partial``, the rest is cancelled) or skips the trade (``reject``). ``missing_volume``:
+    unknown volume rejects the trade (``reject``) or fills uncapped and is counted (``ignore``)."""
+
+    max_participation: Decimal
+    on_short: Literal["partial", "reject"] = "partial"
+    missing_volume: Literal["reject", "ignore"] = "reject"
+
+    def __post_init__(self) -> None:
+        if not ZERO < self.max_participation <= 1:
+            raise ValueError("max_participation must be in (0, 1]")
+
+    def allowed(self, volume: int) -> int:
+        return int(volume * self.max_participation)
 
 
 @dataclass
@@ -92,6 +119,10 @@ class PaperResult:
     # Provenance: which simulator code and which rules file produced this result.
     sim_version: str = SIM_VERSION
     rules_version: str = ""
+    qty_filled: int = 0  # entry quantity actually filled (== quantity without a cap)
+    # Liquidity cap counters (empty without a cap): entry_capped, exit_capped, zero_volume_bars,
+    # forced_over_cap, volume_unknown, rejected.
+    liquidity: dict[str, int] = field(default_factory=dict)
 
 
 _RULE = re.compile(r"^(CLOSE_BELOW|CLOSE_ABOVE)\(([0-9]+(?:\.[0-9]+)?)\)$")
@@ -145,6 +176,7 @@ def simulate(p: PaperInput, bars: Sequence[Bar], rules: Rules) -> PaperResult:
     inv = _RULE.match(p.invalidation_rule)
     inv_kind, inv_level = (inv.group(1), Decimal(inv.group(2))) if inv else (None, None)
     remaining = list(p.targets)
+    done: dict[tuple[Decimal, int], int] = {}  # target -> quantity already filled (cap only)
     bars_held = 0
     exits: list[Leg] = []
 
@@ -160,12 +192,39 @@ def simulate(p: PaperInput, bars: Sequence[Bar], rules: Rules) -> PaperResult:
                 "stopped" if why == "stop" else "invalidated" if why == "invalidation" else "closed"
             )
 
+    cap = p.liquidity
+    budget = 0  # quantity this bar's volume still allows (cap only)
+
+    def count(key: str) -> None:
+        r.liquidity[key] = r.liquidity.get(key, 0) + 1
+
+    def take(qty: int, key: str) -> int:
+        """How much of ``qty`` this bar can fill under the cap (all of it without one)."""
+        nonlocal budget
+        if cap is None or not p.volume_known:
+            return qty
+        got = min(qty, budget)
+        budget -= got
+        if got < qty:
+            count(key)
+        return got
+
     def close_at_bar_close(b: Bar, why: str) -> None:
+        if cap is not None and p.volume_known and r.qty_open > budget:
+            count("forced_over_cap")  # a forced exit is never capped
         f = F.close_fill(inst, close_side, b.close, r.qty_open, sim, min_adverse_bps=impact_bps)
         close_qty(b.ts, f.price, f.qty, why)
 
+    if cap is not None and not p.volume_known:
+        count("volume_unknown")
+        if cap.missing_volume == "reject":
+            count("rejected")
+            r.status, r.exit_reason = "expired", "volume_unknown"
+            return r
     for b in (x for x in bars if x.ts >= p.created_at):
         sb = _sim_bar(b)
+        if cap is not None and p.volume_known:
+            budget = cap.allowed(b.volume)
         if r.status == "proposed":
             if b.ts > p.valid_until:
                 r.status, r.exit_reason = "expired", "entry_not_hit"
@@ -179,9 +238,21 @@ def simulate(p: PaperInput, bars: Sequence[Bar], rules: Rules) -> PaperResult:
             fill = F.bar_fill(inst, entry, sb, sim, min_adverse_bps=impact_bps)
             if fill is None:
                 continue
-            r.status, r.entry_at, r.entry_price, r.qty_open = "open", b.ts, fill.price, p.quantity
+            qty = p.quantity
+            if cap is not None and p.volume_known:
+                if budget == 0:
+                    count("zero_volume_bars")
+                    continue  # touched, but no volume to fill against: wait for a later bar
+                if budget < qty and cap.on_short == "reject":
+                    count("rejected")
+                    r.status, r.exit_reason = "expired", "volume_cap"
+                    r.events.append((b.ts, "expired", None, None))
+                    break
+                qty = take(qty, "entry_capped")
+            r.status, r.entry_at, r.entry_price, r.qty_open = "open", b.ts, fill.price, qty
+            r.qty_filled = qty
             r.mae = r.mfe = fill.price
-            r.events.append((b.ts, "entry", fill.price, p.quantity))
+            r.events.append((b.ts, "entry", fill.price, qty))
         if r.status not in ("open", "partial"):
             continue
         bars_held += 1
@@ -190,19 +261,29 @@ def simulate(p: PaperInput, bars: Sequence[Bar], rules: Rules) -> PaperResult:
         r.mark_price, r.mark_at = b.close, b.ts
         stop = _order(close_side, r.qty_open, OrderType.SL_M, trigger=p.stop, at=b.ts)
         stop_fill = F.bar_fill(inst, stop, sb, sim, min_adverse_bps=impact_bps)
+        stopping = stop_fill is not None
         if stop_fill is not None:  # stop first when both touched
-            close_qty(b.ts, stop_fill.price, stop_fill.qty, "stop")
-            break
-        for t in list(remaining):
-            qty = min(r.qty_open, max(1, p.quantity * t[1] // 100))
+            got = take(stop_fill.qty, "exit_capped")
+            if got:
+                close_qty(b.ts, stop_fill.price, got, "stop")
+            if r.qty_open == 0:
+                break
+            r.status = "partial"  # the rest of the stop fills on later bars (cap only)
+        for t in [] if stopping else list(remaining):
+            qty = min(r.qty_open, max(1, r.qty_filled * t[1] // 100)) - done.get(t, 0)
             if t is remaining[-1] or len(remaining) == 1:
                 qty = r.qty_open
             tgt = _order(close_side, qty, OrderType.LIMIT, price=t[0], at=b.ts)
             tfill = F.bar_fill(inst, tgt, sb, sim)
             if tfill is None:
                 continue
-            remaining.remove(t)
-            close_qty(b.ts, tfill.price, tfill.qty, "target")
+            got = take(tfill.qty, "exit_capped")
+            if got < tfill.qty:
+                done[t] = done.get(t, 0) + got  # the rest of this target waits
+            else:
+                remaining.remove(t)
+            if got:
+                close_qty(b.ts, tfill.price, got, "target")
             if r.qty_open == 0:
                 break
             r.status = "partial"
@@ -236,7 +317,7 @@ def simulate(p: PaperInput, bars: Sequence[Bar], rules: Rules) -> PaperResult:
         r.gross_pnl = sell_v - buy_v
         r.charges = ch.rounded()
         r.net_pnl = r.gross_pnl - ch.total
-        initial_risk = abs(p.entry - p.stop) * p.quantity
+        initial_risk = abs(p.entry - p.stop) * r.qty_filled
         r.r_multiple = r.net_pnl / initial_risk if initial_risk > 0 else None
     if (
         r.qty_open

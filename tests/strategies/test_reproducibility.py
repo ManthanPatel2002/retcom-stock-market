@@ -19,6 +19,7 @@ import pytest
 from retcom_market.advisor.costs import Segment
 from retcom_market.advisor.rules import Rules, load_rules
 from retcom_market.md import bulk
+from retcom_market.md.registry import Registry
 from retcom_market.sim import rules as sim_rules
 from retcom_market.strategies import data as sdata
 from retcom_market.strategies import engine, evaluate
@@ -201,7 +202,15 @@ def test_a_different_code_revision_is_represented(root: Path) -> None:
 
 
 def test_complete_only_when_every_input_is_pinned(root: Path) -> None:
-    full, _ = run(root)
+    snap = Registry(root / "hist").snapshot(now=datetime(2026, 12, 12, tzinfo=UTC))
+    pinned = {"id": snap["id"], "files": snap["summary"]["files"]}
+    no_snap, _ = run(root)
+    assert (
+        "bars not pinned to a dataset snapshot (backtest --snapshot)"
+        in (no_snap["reproducibility"]["missing"])
+    )
+    full, _ = run(root, snapshot=pinned)
+    assert full["bars"]["snapshot"] == pinned
     assert full["reproducibility"] == {
         "complete": True,
         "missing": [],
@@ -209,8 +218,10 @@ def test_complete_only_when_every_input_is_pinned(root: Path) -> None:
     }
     assert any("survivorship" in c for c in full["reproducibility"]["caveats"])
     assert any("exchange charge" in c for c in full["reproducibility"]["caveats"])
-    no_lock, _ = run(root, env={**ENV, "lockfile_sha256": None})
-    unknown, _ = run(root, code={"commit": None, "dirty": None, "changed_files": None})
+    no_lock, _ = run(root, env={**ENV, "lockfile_sha256": None}, snapshot=pinned)
+    unknown, _ = run(
+        root, code={"commit": None, "dirty": None, "changed_files": None}, snapshot=pinned
+    )
     for m, why in ((no_lock, "no dependency lockfile"), (unknown, "code revision unknown")):
         assert m["reproducibility"]["complete"] is False and why in m["reproducibility"]["missing"]
 
