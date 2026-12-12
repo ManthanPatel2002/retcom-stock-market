@@ -76,6 +76,9 @@ class Dataset:
     lots: Mapping[str, int] = field(default_factory=dict)  # option lot size per underlying
     fundamentals_mode: Literal["require", "ignore"] = "require"
     news_mode: Literal["live", "proxy"] = "proxy"
+    # identity of the fundamentals file (sha256, schema, fetched_at, legacy policy): lineage
+    fundamentals_meta: Mapping[str, Any] = field(default_factory=dict)
+    fundamentals_max_age_days: int | None = None  # None: no staleness cut-off (pre-C behaviour)
     _days: dict[str, list[date]] = field(default_factory=dict, repr=False)
 
     def days_of(self, sym: str) -> list[date]:
@@ -95,7 +98,7 @@ class Dataset:
         """Latest row per symbol already filed on ``d`` (lag rule applied by the loader)."""
         out: dict[str, Mapping[str, Any]] = {}
         for sym, rows in self.fundamentals.items():
-            row = pit.as_of(rows, d)
+            row = pit.as_of(rows, d, self.fundamentals_max_age_days)
             if row is not None:
                 out[sym] = row
         return out

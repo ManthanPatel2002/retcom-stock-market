@@ -33,13 +33,13 @@ def s(tmp_path):  # type: ignore[no-untyped-def]
         yield sess
 
 
-def setup_run(s: Any, mode: str = "normal") -> str:
+def setup_run(s: Any, mode: str = "normal", regime_at: datetime = NOW) -> str:
     rid = store.new_run(s, "eod", NOW)
     store.save_snapshot(
         s,
         kind="regime",
         source="t",
-        as_of=NOW,
+        as_of=regime_at,
         run_id=rid,
         payload={
             "trend": "up",
@@ -209,6 +209,16 @@ def test_event_mode_blocks_everything(s: Any) -> None:
     assert [d.rule for d in ds] == ["EVENT_MODE"]
     res = service.submit(s, rid, CFG, R, NOW)
     assert res["published"] == []
+
+
+def test_stale_regime_fails_the_consensus_regime_rule(s: Any) -> None:
+    # Milestone C, P-7: consensus uses the submit rule (store.select_regime), so a regime that
+    # submit would refuse can never make a candidate look regime-compatible
+    rid = setup_run(s, regime_at=NOW - timedelta(hours=97))
+    service.scan(s, Fake({"swing_ft": [sig("ABC")]}), "fundtech-trader", "swing", rid)
+    ds = service.run_consensus(s, rid)
+    assert [d.rule for d in ds] == ["REGIME"]
+    assert service.context(s, rid)["regime"] is None  # agents are not shown a stale regime
 
 
 def test_paused_agent_gets_nothing(s: Any) -> None:

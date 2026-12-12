@@ -20,12 +20,13 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from retcom_market import fundamentals as fe
 from retcom_market.advisor import backtest as bt
 from retcom_market.advisor import datasvc, db, newscheck, regime, report, scan, store
 from retcom_market.advisor import perf as pf
 from retcom_market.advisor.data import manual_import as mi
 from retcom_market.advisor.data import market as mk
-from retcom_market.advisor.fundamentals import scorecard
+from retcom_market.advisor.fundamentals import Scorecard, scorecard
 from retcom_market.advisor.models import AgentReport, Candidate, RecommendationIn
 from retcom_market.advisor.risk import evaluate, load_risk_config
 from retcom_market.advisor.rules import default_rules
@@ -252,7 +253,8 @@ def cmd_news_check(s: Session, a: argparse.Namespace) -> int:
     return emit({"snapshot_id": sid, **res})
 
 
-FUND_META = ("source", "missing")  # bookkeeping keys stored next to a FundamentalRow
+# bookkeeping keys stored next to a FundamentalRow (status of each value, provenance)
+FUND_META = ("source", "missing", "field_status", "filed_on_basis")
 
 
 def _fund_rows(s: Session) -> dict[str, dict[str, Any]]:
@@ -262,6 +264,11 @@ def _fund_rows(s: Session) -> dict[str, dict[str, Any]]:
 
 def _fund_model(row: dict[str, Any]) -> mi.FundamentalRow:
     return mi.FundamentalRow.model_validate({k: v for k, v in row.items() if k not in FUND_META})
+
+
+def _fund_card(row: dict[str, Any], today: date) -> Scorecard:
+    """The scorecard with the row's own input status (unreported values read as absent)."""
+    return scorecard(_fund_model(row), today, fe.input_status(row))
 
 
 def merge_fund_rows(
@@ -301,13 +308,12 @@ def cmd_data_fundamentals(s: Session, a: argparse.Namespace) -> int:
 
 
 def red_flags(s: Session, symbols: Sequence[str]) -> dict[str, list[str]]:
-    """Fundamental red flags per symbol from the imported fundamentals (missing = no flags)."""
+    """Blocking fundamental flags per symbol from the imported fundamentals: raised flags and
+    unchecked financial flags (fail closed). A symbol with no imported row has no entry."""
     rows = _fund_rows(s)
     today = now_utc().date()
     return {
-        sym: list(scorecard(_fund_model(rows[sym]), today).red_flags)
-        for sym in symbols
-        if sym in rows
+        sym: list(_fund_card(rows[sym], today).blocking_flags) for sym in symbols if sym in rows
     }
 
 
@@ -319,16 +325,19 @@ def cmd_fundamentals(s: Session, a: argparse.Namespace) -> int:
         if sym not in rows:
             out[sym] = {"available": False, "reason": "not in fundamentals import"}
             continue
-        sc = scorecard(_fund_model(rows[sym]), now_utc().date())
+        sc = _fund_card(rows[sym], now_utc().date())
         out[sym] = {
             "available": True,
             "period": str(sc.as_of_period),
             "stale": sc.stale,
             "scores": sc.scores,
             "total": sc.total,
+            "complete": sc.complete,
             "red_flags": list(sc.red_flags),
+            "unchecked_flags": list(sc.unchecked_flags),
             "ratios": sc.ratios,
             "unknown": list(rows[sym].get("missing", [])),
+            "input_status": sc.input_status,
             "source": rows[sym].get("source", "manual"),
         }
     sid = store.save_snapshot(
@@ -385,8 +394,8 @@ def cmd_scan(s: Session, a: argparse.Namespace) -> int:
         if a.style == "swing":
             c, r = scan.swing(ctx, params)
         else:
-            sc = scorecard(_fund_model(fund[sym]), fetched.date()) if sym in fund else None
-            c, r = scan.long_term(ctx, sc.total if sc else None, sc.red_flags if sc else ())
+            sc = _fund_card(fund[sym], fetched.date()) if sym in fund else None
+            c, r = scan.long_term(ctx, sc.total if sc else None, sc.blocking_flags if sc else ())
         cands += c
         rejected += [x.__dict__ for x in r]
     valid = [Candidate.model_validate(c).model_dump(mode="json") for c in cands]

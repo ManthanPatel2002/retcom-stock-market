@@ -122,6 +122,12 @@ def test_report_and_walk_forward() -> None:
     from retcom_market.sim import SIM_VERSION
 
     assert rep["provenance"] == {"sim_version": SIM_VERSION, "rules_version": RULES.sim.version}
+    assert rep["cost_basis"]["trades_before_rate_date"] == len(trades)  # 2023: approximated
+    lin = evaluate.lineage("toy", {"n": 3}, {"daily_span": ["2023-01-02", "2023-04-28"]})
+    assert lin["params_hash"] == evaluate.lineage("toy", {"n": "3"}, {})["params_hash"]
+    assert lin["fundamentals"]["profile"] == "factor_v1" and lin["bars"]["files_hashed"] is False
+    assert lin["simulator"] == rep["provenance"]
+    assert evaluate.lineage("toy", {}, {}, technical_only=True)["fundamentals"] is None
     wf = evaluate.walk_forward(s, data, RULES, date(2023, 1, 10), date(2023, 6, 1), 40, 20, 7)
     assert wf.windows and wf.n_variants == 3 and wf.oos_trades
     assert all(t.day >= date.fromisoformat(wf.windows[0]["test_start"]) for t in wf.oos_trades)

@@ -15,12 +15,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from retcom_market import fundamentals as fe
 from retcom_market.advisor import confidence as conf
 from retcom_market.advisor import db, notify
 from retcom_market.advisor import perf as pf
@@ -159,6 +160,84 @@ def latest_snapshot(s: Session, kind: str, run_id: str | None = None) -> db.Snap
     return s.scalars(q.order_by(db.Snapshot.created_at.desc()).limit(1)).first()
 
 
+FUTURE_TOLERANCE = timedelta(minutes=5)  # clock skew allowed on snapshot and candidate times
+REGIME_REQUIRED = ("trend", "allowed_styles")
+
+
+@dataclass(frozen=True)
+class RegimeChoice:
+    """The regime snapshot a recommendation was judged on, and why it was allowed (P-7)."""
+
+    snap: db.Snapshot
+    source: Literal["same_run", "other_run"]
+    age_s: int
+    max_age_hours: int
+
+    def provenance(self) -> dict[str, Any]:
+        return {
+            "snapshot_id": self.snap.id,
+            "source": self.source,
+            "run_id": self.snap.run_id,
+            "as_of": self.snap.as_of.astimezone(UTC).isoformat(),
+            "bar_date": (self.snap.payload or {}).get("nifty_bar_date"),
+            "age_s": self.age_s,
+            "max_age_hours": self.max_age_hours,
+            "checksum": self.snap.checksum,
+        }
+
+
+def regime_problem(
+    snap: db.Snapshot, timeframe: Timeframe, now: datetime, cfg: RiskConfig
+) -> str | None:
+    """Why ``snap`` cannot back a ``timeframe`` decision at ``now`` (None: it can)."""
+    p = snap.payload or {}
+    if any(k not in p for k in REGIME_REQUIRED) or not isinstance(p["allowed_styles"], dict):
+        return "is incomplete (needs trend and allowed_styles)"
+    if not p["allowed_styles"]:
+        return "is incomplete (no allowed styles)"
+    if p.get("trend") == "unknown" and p.get("vol", "unknown") == "unknown":
+        return "has no market data (trend and volatility unknown): missing, not neutral"
+    if snap.as_of > now + FUTURE_TOLERANCE:
+        return "is dated in the future"
+    limit = cfg.max_regime_age_hours[timeframe]
+    if now - snap.as_of > timedelta(hours=limit):
+        return f"is older than {limit} h for {timeframe.value} (stale)"
+    if (
+        timeframe is Timeframe.INTRADAY
+        and snap.as_of.astimezone(IST).date() != now.astimezone(IST).date()
+    ):
+        return "is from another session (intraday needs today's regime)"
+    return None
+
+
+def select_regime(
+    s: Session, run_id: str, timeframe: Timeframe, now: datetime, cfg: RiskConfig
+) -> RegimeChoice:
+    """The run's own latest regime snapshot; only when the run has none, the latest snapshot of
+    any run, under the same checks. A run whose own snapshot fails is refused: it never borrows
+    another run's. Raises ``SubmitError`` (missing, incomplete, stale, future-dated)."""
+    snap = latest_snapshot(s, "regime", run_id)
+    source: Literal["same_run", "other_run"] = "same_run"
+    if snap is None:
+        snap, source = latest_snapshot(s, "regime"), "other_run"
+    if snap is None:
+        raise SubmitError("no regime snapshot: run `advisor regime --run <run_id>` first")
+    why = regime_problem(snap, timeframe, now, cfg)
+    if why:
+        raise SubmitError(f"regime snapshot {snap.id} ({source}) {why}")
+    age = int((now - snap.as_of).total_seconds())
+    return RegimeChoice(snap, source, age, cfg.max_regime_age_hours[timeframe])
+
+
+def try_regime(
+    s: Session, run_id: str, timeframe: Timeframe, now: datetime, cfg: RiskConfig
+) -> RegimeChoice | None:
+    try:
+        return select_regime(s, run_id, timeframe, now, cfg)
+    except SubmitError:
+        return None
+
+
 KNOWLEDGE_DIR = PROJECT_ROOT / "knowledge"
 
 
@@ -253,6 +332,26 @@ def _book_filter(agent: str | None, published_only: bool) -> list[Any]:
     return conds
 
 
+def _hash(text: str) -> str:
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _checksums(s: Session, ids: Sequence[str]) -> dict[str, str]:
+    """``{snapshot id: payload checksum}``: proves later that a snapshot was not changed."""
+    out: dict[str, str] = {}
+    for sid in dict.fromkeys(ids):
+        snap = s.get(db.Snapshot, sid)
+        if snap is not None:
+            out[sid] = snap.checksum
+    return out
+
+
+def _vix(reg: db.Snapshot | None) -> Decimal | None:
+    if reg is None or reg.payload.get("vix") in (None, "n/a"):
+        return None
+    return Decimal(str(reg.payload["vix"]))
+
+
 def portfolio_state(
     s: Session,
     cfg: RiskConfig,
@@ -301,10 +400,7 @@ def portfolio_state(
         )
         for r in open_rows
     )
-    vix = None
-    reg = latest_snapshot(s, "regime")
-    if reg and reg.payload.get("vix") not in (None, "n/a"):
-        vix = Decimal(str(reg.payload["vix"]))
+    vix = _vix(latest_snapshot(s, "regime"))  # display only; submit uses its own regime
     paused = frozenset(
         sid
         for sid in STRATEGY_STYLE
@@ -462,16 +558,15 @@ def submit(
     if c.valid_until <= now:
         raise SubmitError("valid_until is in the past")
     max_age = timedelta(hours=cfg.max_data_age_hours[c.timeframe])
-    if c.as_of > now + timedelta(minutes=5):
+    if c.as_of > now + FUTURE_TOLERANCE:
         raise SubmitError("candidate data time is in the future")
     if (now - c.as_of) > max_age:
         raise SubmitError(
             f"candidate data older than {cfg.max_data_age_hours[c.timeframe]} h "
             f"for {c.timeframe.value} (stale)"
         )
-    reg = latest_snapshot(s, "regime", rec.run_id) or latest_snapshot(s, "regime")
-    if reg is None:
-        raise SubmitError("no regime snapshot: run `advisor regime` first")
+    regime = select_regime(s, rec.run_id, c.timeframe, now, cfg)
+    reg = regime.snap
     news = latest_snapshot(s, "news_check", rec.run_id)
     if news is None:
         raise SubmitError("no news check for this run: run `advisor news-check` first")
@@ -528,16 +623,18 @@ def submit(
         cfg = agent_cfg
         st = portfolio_state(s, cfg, now, agent=owner.agent)
     mode = str(news.payload.get("event_mode", "normal"))
-    # replace() keeps every other field (open MTM loss included); only the event mode changes
+    # replace() keeps every other field (open MTM loss included); only the event mode and the
+    # VIX change: the VIX is the one of the regime this decision is judged on (P-7)
     st = replace(
         st,
         event_mode=mode if mode in ("normal", "caution", "no_new_trades") else "normal",  # type: ignore[arg-type]
+        india_vix=_vix(reg),
     )
     decision = evaluate(c, st, cfg, rules, today=now.date())
     if decision.verdict != "vetoed" and owner is not None and published:
         # the leader's trade must also fit the owner agent's own budget
         ast = portfolio_state(s, agent_cfg, now, agent=owner.agent)
-        ast = replace(ast, event_mode=st.event_mode)
+        ast = replace(ast, event_mode=st.event_mode, india_vix=st.india_vix)
         ad = evaluate(c, ast, agent_cfg, rules, today=now.date())
         if ad.verdict == "vetoed":
             reasons = ["AGENT_BUDGET:" + x for x in ad.reasons]
@@ -687,8 +784,15 @@ def submit(
             "submitted_at": now.astimezone(UTC).isoformat(),
             "sim_version": SIM_VERSION,
             "rules_version": rules.sim.version,
+            # lineage (Milestone C, docs/DATA_LINEAGE.md): ids and hashes, never copied payloads
+            "config_hashes": {
+                "risk_config": _hash(cfg.model_dump_json()),
+                "fundamentals_profiles": {n: p.hash for n, p in fe.profiles().items()},
+            },
+            "snapshot_checksums": _checksums(s, [*c.snapshot_ids, reg.id, news.id]),
         },
         "regime_snapshot": reg.id,
+        "regime_provenance": regime.provenance(),
         "news_snapshot": news.id,
         "event_mode": mode,
         "evidence": {

@@ -104,16 +104,29 @@
   gates.toml [paper_unvalidated]; daily loss: engine breach blocks entries / cancels pending entries / alerts / no square-off
   ([risk] in paper_rules.toml), advisor day loss = realized + open MTM loss incl. charges; migrations 0007 (approved without
   evidence -> paper) and 0008 (paper_trades.mark_*); tests/conftest.py gives DB tests a throwaway database. 730 tests pass.
-- 2026-12-12 (Milestone B, branch feat/milestone-b-core-integrity, uncommitted): one writer and one publication policy
+- 2026-12-12 (Milestone B, branch feat/milestone-b-core-integrity, committed 0dfc4a9): one writer and one publication policy
   (store.submit: the leader book only via a consensus decision on an approved version; strategies scan / `advisor rec submit`
   store unpublished); rec.v1 provenance (source, pipeline, run, decision, idempotency key, instrument_id, data_as_of,
   sim/rules version); per-timeframe freshness (risk.toml [max_data_age_hours]); one fundamentals engine `fundamentals/`
   (factor_v1 authoritative, scorecard_v1 deprecated, adapters proven identical); exchange-charge note + pin test (F-17);
   migration integrity tests; trading-safety invariant tests. 783 tests pass. Docs: workspace docs/RECOMMENDATION_PIPELINE.md,
   FUNDAMENTALS.md, MIGRATIONS.md, CONTRACTS.md.
+- 2026-12-12 (Milestone C, branch feat/milestone-c-data-integrity): FD-3: Yahoo loader writes None + field_status
+  (missing/unavailable/invalid) instead of 0; engine reads unusable values as absent (score complete=False, unchecked
+  flags); financial flags with absent inputs block (fail closed); history file v2 with schema_version, old file kept by
+  hash; v1 zeros read as_reported (backtests) or missing (live scans, replays); `python -m retcom_market.strategies fundamentals-audit`
+  (read-only; 8/849 rows, 5 companies); opt-in staleness cut-off. P-7: store.select_regime (same run first, age per
+  timeframe in risk.toml, future/incomplete/no-data refused, intraday same session), used by submit, consensus and agent
+  context; VIX from the chosen regime; regime_provenance stored. ui-event.v1 contract (notify.UiEventV1, validated on
+  publish, golden fixture tests/contracts/ui_event.v1.json). Lineage: config hashes + snapshot checksums on records,
+  backtest `lineage` + `cost_basis`. 821 tests pass, ruff/format/mypy clean. Docs: workspace docs/FUNDAMENTALS.md §5,
+  REGIME_FRESHNESS.md, DATA_LINEAGE.md, HISTORICAL_COSTS.md, CONTRACTS.md §4-6.
 ## Next
-- Milestone B: review, then commit (not yet authorised); FD-3 (loader writes debt 0 when unknown) needs a re-backtest;
-  P-7 maximum regime-snapshot age; confirm F-17 against NSE circular FA73061 or a contract note.
+- Milestones M1/B/C: integration review, then merge/deploy (user decision). After a deliberate event change:
+  `UPDATE_CONTRACTS=1 pytest tests/advisor/test_ui_events.py` and copy the fixture to the frontend.
+- FD-3 repair (needs approval): re-fetch fundamentals-history, re-audit, re-backtest the fundamental strategies.
+- FD-4: decide whether to turn the 550-day fundamentals staleness cut-off on by default (changes backtests).
+- F-17: confirm against NSE circular FA73061 or a contract note (docs/HISTORICAL_COSTS.md §5).
 - M1: after merge run `alembic upgrade head` (0007, 0008); F-17 exchange-rate check against a contract note.
 - Knowledge task: dated Indian charges before 2020-07 (longer backtests, long-term Gate 4).
 - Let the nightly bulk finish (daily, then 1m); then check Saturday's research reports in Paper Trading.

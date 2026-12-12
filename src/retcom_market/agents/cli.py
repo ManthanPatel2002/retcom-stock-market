@@ -370,7 +370,10 @@ def _cmd_backtest(s: Session, a: argparse.Namespace) -> int:
     if "NIFTY" not in data.index:
         return acli.fail("no NIFTY history loaded yet")
     rules = load_rules()
-    pbo, extra = None, {"coverage": sdata.coverage(data)}
+    cov = sdata.coverage(data)
+    vrow = s.get(db.StrategyVersion, (strat.id, version))
+    params = dict(vrow.params) if vrow is not None else {}
+    pbo, extra = None, {"coverage": cov, "lineage": evaluate.lineage(strat.id, params, cov)}
     if a.walk_forward:
         tr, te, pu = abt.WF_FIT.get(strat.style, WF[strat.style])
         wf = evaluate.walk_forward(strat, data, rules, *w["develop"], tr, te, pu)

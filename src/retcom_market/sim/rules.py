@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import tomllib
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from functools import lru_cache
@@ -226,6 +227,25 @@ def load_rules(path: str | None = None) -> SimRules:
     rules = SimRules.model_validate(tomllib.loads(raw.decode("utf-8")))
     rules._version = "sha256:" + hashlib.sha256(raw).hexdigest()[:12]
     return rules
+
+
+# The exchange transaction charge rows apply from 2020-07-01 at the total documented from
+# 2024-10-01 (secondary sources; the NSE circulars, FA73061 included, were not read). Before that
+# date NSE used turnover slabs that are not encoded (docs/HISTORICAL_COSTS.md, F-17).
+EXCHANGE_CHARGE_RATE_FROM = date(2024, 10, 1)
+
+
+def cost_basis(days: Iterable[date]) -> dict[str, object]:
+    """Disclosure stored with every backtest report: how many trades were costed with today's
+    exchange-charge rate for a period before that rate was documented."""
+    early = sum(1 for d in days if d < EXCHANGE_CHARGE_RATE_FROM)
+    return {
+        "exchange_charge_rate_from": EXCHANGE_CHARGE_RATE_FROM.isoformat(),
+        "trades_before_rate_date": early,
+        "approximate": early > 0,
+        "status": "documented assumption, not verified against the primary NSE circulars",
+        "evidence_needed": "NSE transaction-charge circulars 2020-2024 and NSE/FA/73061",
+    }
 
 
 def provenance(rules: SimRules | None = None) -> dict[str, str]:

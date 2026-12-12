@@ -24,8 +24,11 @@ PROFILE = "factor_v1"
 
 
 def red_flags(row: Mapping[str, Any]) -> list[str]:
-    """Red flags of the authoritative profile (factor_v1) for one point-in-time row."""
-    return list(fe.red_flags(row, PROFILE)[0])
+    """Blocking red flags of the authoritative profile (factor_v1) for one point-in-time row:
+    the raised ones, plus ``UNCHECKED:<flag>`` for a flag whose input is absent. Fail closed:
+    a gap never lets a stock pass a gate a real value could have failed (Milestone C, FD-3)."""
+    raised, unchecked = fe.red_flags(row, PROFILE)
+    return [*raised, *(f"UNCHECKED:{f}" for f in unchecked)]
 
 
 def fundamental_score(row: Mapping[str, Any], price: Decimal) -> int:

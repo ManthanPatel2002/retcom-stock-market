@@ -19,6 +19,7 @@ import time
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import create_engine
@@ -78,7 +79,12 @@ def cmd_fundamentals_history(symbols: Sequence[str] | None, pause: float) -> int
 
     eng = _engine()
     syms = list(symbols or [j.name for j in bulk.fo_stock_jobs(eng)])
-    out: dict[str, Any] = {"source": "yahoo", "rows": {}, "failed": {}}
+    out: dict[str, Any] = {
+        "schema_version": sdata.FUND_SCHEMA,
+        "source": "yahoo",
+        "rows": {},
+        "failed": {},
+    }
     for i, sym in enumerate(syms):
         if i and pause:
             time.sleep(pause)
@@ -94,6 +100,9 @@ def cmd_fundamentals_history(symbols: Sequence[str] | None, pause: float) -> int
     out["fetched_at"] = datetime.now(UTC).isoformat()
     path = MdSettings().data_dir() / sdata.FUND_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
+    kept = sdata.archive_fundamentals(path)  # old backtests name the file they read by hash
+    if kept:
+        print(f"fundamentals-history: previous file kept as {kept.name}")
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
     tmp.replace(path)
@@ -116,6 +125,8 @@ def cmd_backtest(a: argparse.Namespace) -> int:
         with_minute=strat.timeframe == "1m",
         fundamentals_mode="ignore" if a.technical_only else "require",
         lots=lots,
+        legacy_zero=a.fund_legacy_zero,
+        fundamentals_max_age_days=a.fund_max_age_days,
     )
     if "NIFTY" not in data.index:
         print("no NIFTY history yet: run `python -m retcom_market.md bulk` first", file=sys.stderr)
@@ -146,6 +157,7 @@ def cmd_backtest(a: argparse.Namespace) -> int:
         trades = r.trades
         kind = "backtest"
     rep["coverage"] = cov
+    rep["lineage"] = evaluate.lineage(strat.id, params, cov, technical_only=bool(a.technical_only))
     rep["technical_only"] = bool(a.technical_only)
     rep["recent_trades"] = [t.as_dict() for t in trades[-200:]]
     rep["seconds"] = round(time.time() - t0, 1)
@@ -176,7 +188,14 @@ def cmd_scan(a: argparse.Namespace) -> int:
         if (a.id in ("all", s.id)) and ((s.timeframe == "1m") == want_1m)
     ]
     eng = _engine()
-    data = sdata.build(eng, MdSettings().data_dir(), today, today, lots=_lots(eng))
+    data = sdata.build(
+        eng,
+        MdSettings().data_dir(),
+        today,
+        today,
+        lots=_lots(eng),
+        legacy_zero=sdata.LIVE_LEGACY_ZERO,
+    )
     summary: list[dict[str, Any]] = []
     with store.session_scope() as s:
         for strat in strats:
@@ -273,6 +292,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     b.add_argument("--technical-only", action="store_true", help="skip the fundamental filter")
     b.add_argument("--param", action="append", default=[], help="name=value (repeatable)")
     b.add_argument("--no-save", action="store_true")
+    b.add_argument(
+        "--fund-legacy-zero",
+        choices=["as_reported", "missing"],
+        default="as_reported",
+        help="pre-C file: read a 0 debt/interest as reported (default) or as not reported",
+    )
+    b.add_argument(
+        "--fund-max-age-days",
+        type=int,
+        default=None,
+        help="ignore a fundamentals row older than this many days (default: no cut-off)",
+    )
+    fa = sub.add_parser("fundamentals-audit", help="read-only FD-3 report on the history file")
+    fa.add_argument("--file", default="", help="default: the md data dir history file")
     sc = sub.add_parser("scan", help="run templates live; submit ideas as recommendations")
     sc.add_argument("--id", default="all", choices=["all", *sorted(REGISTRY)])
     sc.add_argument("--when", required=True, choices=["eod", "intraday"])
@@ -283,6 +316,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_list()
     if a.cmd == "scan":
         return cmd_scan(a)
+    if a.cmd == "fundamentals-audit":
+        path = Path(a.file) if a.file else MdSettings().data_dir() / sdata.FUND_FILE
+        rep = sdata.audit_fundamentals(path, datetime.now(UTC).date())
+        print(json.dumps(rep, indent=2, default=str))
+        return 0
     if a.cmd == "fundamentals-history":
         syms = [x.strip().upper() for x in a.symbols.split(",") if x.strip()]
         if any(not x.replace("&", "").replace("-", "").isalnum() for x in syms):

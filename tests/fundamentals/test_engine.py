@@ -94,8 +94,11 @@ def factor_rows(n: int, seed: int) -> list[tuple[dict[str, Any], Decimal]]:
 # ── unchanged results: adapters == frozen pre-B formulas ──────────────────────────────────────
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_scorecard_adapter_equals_the_old_scorecard(seed: int) -> None:
+    # every pre-B field must match exactly; Milestone C only adds fields (status, completeness)
     for f in card_rows(1500, seed):
-        assert asdict(advisor_fund.scorecard(f, TODAY)) == asdict(legacy.scorecard(f, TODAY))
+        new, old = asdict(advisor_fund.scorecard(f, TODAY)), asdict(legacy.scorecard(f, TODAY))
+        assert {k: new[k] for k in old} == old
+        assert set(new) - set(old) == {"unchecked_flags", "complete", "input_status"}
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])

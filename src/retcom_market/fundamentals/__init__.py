@@ -12,11 +12,13 @@ from retcom_market.fundamentals.scoring import (
     FundamentalScore,
     FundamentalsError,
     Profile,
+    input_status,
     profile,
     profiles,
     red_flags,
     score,
     total,
+    usable,
 )
 
 __all__ = [
@@ -28,9 +30,11 @@ __all__ = [
     "Profile",
     "as_of",
     "compute",
+    "input_status",
     "profile",
     "profiles",
     "red_flags",
     "score",
     "total",
+    "usable",
 ]

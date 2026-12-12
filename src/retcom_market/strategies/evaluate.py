@@ -12,20 +12,23 @@ the "self-improvement" step: parameters move only when out-of-sample evidence su
 
 from __future__ import annotations
 
+import hashlib
 import itertools
+import json
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from retcom_market import fundamentals as fe
 from retcom_market.advisor.rules import Rules
 from retcom_market.backtest import gates as rg
 from retcom_market.backtest import stats
 from retcom_market.backtest.walkforward import Window, wfe, windows
-from retcom_market.sim.rules import provenance
-from retcom_market.strategies import engine
+from retcom_market.sim.rules import cost_basis, provenance
+from retcom_market.strategies import engine, factors
 from retcom_market.strategies.base import Strategy, check_params, defaults
 
 THRESHOLDS = {
@@ -49,6 +52,40 @@ def profit_factor(rs: Sequence[float]) -> float | None:
     if loss == 0:
         return None
     return gain / loss
+
+
+LINEAGE_VERSION = "backtest-lineage.v1"
+
+
+def lineage(
+    strategy_id: str,
+    params: Mapping[str, Any],
+    coverage: Mapping[str, Any],
+    *,
+    technical_only: bool = False,
+) -> dict[str, Any]:
+    """What a backtest result depends on, as ids and hashes (docs/DATA_LINEAGE.md).
+
+    Same code + same parameters + same rules hash + same data files give the same trades. Not
+    covered: the daily and minute bar files are not hashed, so a re-download can change them
+    without changing this block (their date span is recorded)."""
+    prof = fe.profile(factors.PROFILE)
+    blob = json.dumps({k: str(v) for k, v in params.items()}, sort_keys=True).encode()
+    return {
+        "lineage_version": LINEAGE_VERSION,
+        "strategy_id": strategy_id,
+        "params_hash": "sha256:" + hashlib.sha256(blob).hexdigest()[:16],
+        "fundamentals": None
+        if technical_only
+        else {
+            "profile": prof.name,
+            "profile_hash": prof.hash,
+            "dataset": coverage.get("fundamentals_dataset"),
+            "max_age_days": coverage.get("fundamentals_max_age_days"),
+        },
+        "bars": {"daily_span": coverage.get("daily_span"), "files_hashed": False},
+        "simulator": provenance(),
+    }
 
 
 def report(
@@ -96,6 +133,7 @@ def report(
         "equity": [round(x, 4) for x in eq[::step]],
         "gates": rg.robustness(rs, n_variants, th, pbo_value=pbo_value, mc_runs=mc_runs),
         "provenance": provenance(),
+        "cost_basis": cost_basis(t.day for t in trades),
     }
 
 

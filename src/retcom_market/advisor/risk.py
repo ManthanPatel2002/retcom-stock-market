@@ -56,6 +56,16 @@ class RiskConfig(BaseModel):
             Timeframe.WEEKLY_EXPIRY: 96,
         }
     )
+    # a regime snapshot older than this is refused at submit; intraday also needs today's IST
+    # session (Milestone C, P-7). Daily-bar regime: 8 h covers a pre-market snapshot to the close.
+    max_regime_age_hours: dict[Timeframe, Annotated[int, Field(ge=1, le=168)]] = Field(
+        default_factory=lambda: {
+            Timeframe.INTRADAY: 8,
+            Timeframe.SWING: 96,
+            Timeframe.LONG_TERM: 96,
+            Timeframe.WEEKLY_EXPIRY: 96,
+        }
+    )
     min_reward_risk: dict[Timeframe, Annotated[Decimal, Field(gt=0)]]
 
 

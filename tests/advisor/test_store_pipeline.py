@@ -367,6 +367,12 @@ def test_published_record_carries_provenance(s):
     assert p["instrument_id"] == "NSE:delivery:ABC"
     assert p["data_as_of"] == NOW.isoformat() and p["data_age_s"] == 0
     assert p["sim_version"] and p["rules_version"].startswith("sha256:")
+    # lineage (Milestone C): hashes of the config and of every snapshot the decision used
+    assert p["config_hashes"]["risk_config"].startswith("sha256:")
+    assert p["config_hashes"]["fundamentals_profiles"]["factor_v1"].startswith("sha256:")
+    snap = row.record["computed"]["regime_snapshot"]
+    assert set(p["snapshot_checksums"]) == {sid, snap, row.record["computed"]["news_snapshot"]}
+    assert p["snapshot_checksums"][snap] == s.get(db.Snapshot, snap).checksum
     assert row.record["computed"]["lifecycle"]["validation"] == "validated"
 
 

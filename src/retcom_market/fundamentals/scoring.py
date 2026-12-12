@@ -10,7 +10,7 @@ import hashlib
 import json
 import tomllib
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from functools import cache, cached_property
@@ -101,6 +101,9 @@ class FundamentalScore:
     filed_on: str | None
     stale: bool | None  # None: the profile has no staleness rule
     caveats: tuple[str, ...]
+    # Milestone C (FD-3): False when a metric or flag the profile reads had an absent input
+    complete: bool = True
+    input_status: dict[str, str] = field(default_factory=dict)  # field -> missing|unavailable|...
 
     def explain(self) -> dict[str, Any]:
         """JSON-ready: every number as a string, every gap with its reason."""
@@ -118,6 +121,8 @@ class FundamentalScore:
             "filed_on": self.filed_on,
             "stale": self.stale,
             "caveats": list(self.caveats),
+            "complete": self.complete,
+            "input_status": self.input_status,
         }
 
 
@@ -157,6 +162,28 @@ FLAGS: dict[str, Callable[[Mapping[str, Any], Metrics], bool | None]] = {
 }
 
 
+# Input status (docs/FUNDAMENTALS.md §"Missing values"). A row may carry ``field_status``
+# ({field: status}) and, for import rows, ``missing`` (fields filled with a neutral value).
+# Unusable values are read as absent: the metric becomes "missing input", never a 0 or a guess.
+UNUSABLE = frozenset({"missing", "unavailable", "invalid"})
+UNVERIFIED = "unverified"  # value kept as reported, but it may be a gap (pre-C history files)
+
+
+def input_status(row: Mapping[str, Any]) -> dict[str, str]:
+    st = {str(k): str(v) for k, v in (row.get("field_status") or {}).items()}
+    for k in row.get("missing") or ():
+        st.setdefault(str(k), "missing")
+    return st
+
+
+def usable(row: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The row with every unusable field set to None (the row itself when nothing is marked)."""
+    if not row.get("field_status") and not row.get("missing"):
+        return row
+    bad = [k for k, v in input_status(row).items() if v in UNUSABLE and k in row]
+    return {**row, **dict.fromkeys(bad)} if bad else row
+
+
 @cache
 def profiles() -> dict[str, Profile]:
     raw = resources.files("retcom_market.fundamentals").joinpath("defaults/profiles.toml")
@@ -194,6 +221,7 @@ def _points(p: Pillar, row: Mapping[str, Any], m: Metrics) -> int:
 
 def red_flags(row: Mapping[str, Any], name: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """(raised, unchecked) for the profile's flags, in the profile's order."""
+    row = usable(row)
     return _flags(profile(name), row, compute(row, None, FLAG_METRICS))
 
 
@@ -223,6 +251,7 @@ def _price(pr: Profile, row: Mapping[str, Any], price: Decimal | None) -> Decima
 def total(row: Mapping[str, Any], name: str, *, price: Decimal | None = None) -> int:
     """Just the total of ``score`` (same rules, no explanation): the backtest hot path."""
     pr = profile(name)
+    row = usable(row)
     m = compute(row, _price(pr, row, price), pr.needs)
     return sum(_points(p, row, m) for p in pr.pillars) * pr.out_of // pr.max_points
 
@@ -241,6 +270,8 @@ def score(
     ``today``: needed only for profiles with a staleness rule.
     """
     pr = profile(name)
+    status = input_status(row)
+    row = usable(row)
     m = compute(row, _price(pr, row, price), pr.needs)
     pillars = {p.name: _points(p, row, m) for p in pr.pillars}
     total = sum(pillars.values()) * pr.out_of // pr.max_points
@@ -257,6 +288,13 @@ def score(
     if not pr.point_in_time:
         caveats.append("NOT_POINT_IN_TIME")
     used = [k for p in pr.pillars for k in p.metrics]
+    complete = not unchecked and not any(
+        m.missing.get(k, "").startswith("missing input") for k in used
+    )
+    if not complete:
+        caveats.append("INCOMPLETE_INPUTS")
+    if UNVERIFIED in status.values():
+        caveats.append("UNVERIFIED_INPUTS")
     return FundamentalScore(
         profile=name,
         profile_hash=pr.hash,
@@ -271,4 +309,6 @@ def score(
         filed_on=None if row.get("filed_on") is None else str(row["filed_on"]),
         stale=stale,
         caveats=tuple(caveats),
+        complete=complete,
+        input_status=status,
     )

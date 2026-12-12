@@ -30,6 +30,17 @@ swing = 96
 long_term = 96
 weekly_expiry = 96
 
+# Regime freshness (Milestone C, P-7, 2026-12-12) [Strategy]. The regime is built from daily
+# bars, so its age is the age of its fetch. Intraday: 8 h AND the same IST session (a
+# pre-market snapshot is valid until the close, never the next day). Daily-bar styles: 96 h,
+# the same limit as max_data_age_hours. Same-run snapshot first; another run's only if it
+# passes the same checks, and the record names it (docs/REGIME_FRESHNESS.md).
+[max_regime_age_hours]
+intraday = 8
+swing = 96
+long_term = 96
+weekly_expiry = 96
+
 [min_reward_risk]
 # knowledge/20-recommendation-playbooks/recommendation-framework.md#3
 intraday = "1.5"

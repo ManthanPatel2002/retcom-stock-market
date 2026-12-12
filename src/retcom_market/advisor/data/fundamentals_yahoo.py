@@ -6,6 +6,11 @@ Point-in-time: a row is usable from ``filed_on`` = the first results date after 
 converted to crore (1 cr = 1e7). Yahoo has no pledge or auditor-opinion data: those fields are
 filled with neutral values **and listed in ``missing``**, so the scorecard can say "unknown"
 instead of "no issue". Any failure is reported per symbol; nothing is invented.
+
+Financial values Yahoo does not report (debt, interest, 3-year-ago revenue and EPS) are ``None``,
+never 0 (Milestone C, FD-3), and ``field_status`` says why: ``missing`` (the line item is absent),
+``unavailable`` (the whole statement is absent) or ``invalid`` (a value that cannot be right, e.g.
+negative debt). A reported 0 is a real zero. ``filed_on_basis`` says how ``filed_on`` was found.
 """
 
 from __future__ import annotations
@@ -23,8 +28,9 @@ from pydantic import ValidationError
 from retcom_market.advisor.data.manual_import import FundamentalRow
 
 CRORE = Decimal(10_000_000)
-LAG_DAYS = 60
+LAG_DAYS = 60  # SEBI LODR: annual audited results within 60 days of the year end [Fact]
 NOT_IN_YAHOO = ("pledge_pct", "auditor_qualified")
+Status = str  # "missing" | "unavailable" | "invalid" (absent from field_status = reported)
 
 
 @dataclass
@@ -68,6 +74,32 @@ def filed_on(period_end: date, result_dates: Iterable[date]) -> date:
     return (after[0] if after else period_end + timedelta(days=LAG_DAYS)) + timedelta(days=1)
 
 
+def filed_on_basis(period_end: date, result_dates: Iterable[date]) -> str:
+    """How ``filed_on`` was found. ``results_date_late``: the first results date Yahoo lists is
+    past the 60-day annual deadline, so it is probably a later quarter (the annual date is
+    missing): no look-ahead, but the row becomes usable later than it really was."""
+    after = sorted(d for d in result_dates if period_end < d <= period_end + timedelta(days=366))
+    if not after:
+        return "lag_rule"
+    return (
+        "results_date" if after[0] <= period_end + timedelta(days=LAG_DAYS) else "results_date_late"
+    )
+
+
+def _value(
+    frame: Any, names: Iterable[str], col: int, *, nonneg: bool = False
+) -> tuple[Decimal | None, Status | None]:
+    """A statement value and, when it is not usable, why (never a substitute value)."""
+    if frame is None:
+        return None, "unavailable"
+    v = _get(frame, names, col)
+    if v is None:
+        return None, "missing"
+    if nonneg and v < 0:
+        return None, "invalid"
+    return v, None
+
+
 def row_from_statements(
     symbol: str,
     inc: Any,
@@ -101,17 +133,24 @@ def row_from_statements(
     missing_core = [k for k, v in need.items() if v is None]
     if missing_core:
         raise ValueError("missing " + ",".join(missing_core))
-    debt = _get(bs, ("Total Debt",), 0) or Decimal(0)
-    interest = abs(
-        _get(inc, ("Interest Expense", "Interest Expense Non Operating"), 0) or Decimal(0)
-    )
+    if revenue is not None and revenue < 0:
+        raise ValueError("invalid revenue (negative)")
+    debt, debt_st = _value(bs, ("Total Debt",), 0, nonneg=True)
+    interest_raw, int_st = _value(inc, ("Interest Expense", "Interest Expense Non Operating"), 0)
+    interest = None if interest_raw is None else abs(interest_raw)  # sign convention varies
     rev3 = _get(inc, ("Total Revenue", "Operating Revenue"), 3)
     eps3 = _get(inc, ("Diluted EPS", "Basic EPS"), 3)
-    missing = list(NOT_IN_YAHOO)
-    if rev3 is None:
-        missing.append("revenue_3y_ago_cr")
+    status: dict[str, Status] = {}
+    if debt_st:
+        status["total_debt_cr"] = debt_st
+    if int_st:
+        status["interest_cr"] = int_st
+    if rev3 is None or rev3 < 0:
+        status["revenue_3y_ago_cr"] = "missing" if rev3 is None else "invalid"
+        rev3 = None
     if eps3 is None:
-        missing.append("eps_3y_ago")
+        status["eps_3y_ago"] = "missing"
+    missing = list(NOT_IN_YAHOO) + list(status)
     insiders = _num(info.get("heldPercentInsiders"))
     if insiders is None:
         missing.append("promoter_pct")
@@ -120,7 +159,7 @@ def row_from_statements(
         "sector": str(info.get("sector") or "unknown")[:60] or "unknown",
         "period_end": period_end,
         "filed_on": filed_on(period_end, result_dates),
-        "revenue_cr": max(_cr(revenue) or Decimal(0), Decimal(0)),
+        "revenue_cr": _cr(revenue),
         "ebit_cr": _cr(ebit),
         "pat_cr": _cr(pat),
         "cfo_cr": _cr(cfo),
@@ -133,14 +172,20 @@ def row_from_statements(
         "pledge_pct": Decimal(0),
         "auditor_qualified": False,
         "price": price,
-        "revenue_3y_ago_cr": max(_cr(rev3) or Decimal(0), Decimal(0)),
-        "eps_3y_ago": eps3 if eps3 is not None else Decimal(0),
+        "revenue_3y_ago_cr": _cr(rev3),
+        "eps_3y_ago": eps3,
     }
     try:
         row = FundamentalRow.model_validate(raw)
     except ValidationError as e:
         raise ValueError(f"invalid: {e.errors()[0]['loc']}") from e
-    return {**row.model_dump(mode="json"), "source": "yahoo", "missing": missing}
+    return {
+        **row.model_dump(mode="json"),
+        "source": "yahoo",
+        "missing": missing,
+        "field_status": status,
+        "filed_on_basis": filed_on_basis(period_end, result_dates),
+    }
 
 
 Loader = Callable[[str], tuple[Any, Any, Any, dict[str, Any], list[date]]]
@@ -203,19 +248,30 @@ def history_rows(
         }
         if any(v is None for v in vals.values()):
             continue
-        debt = (_get(bs, ("Total Debt",), col) if bs is not None else None) or Decimal(0)
-        interest = abs(
-            _get(inc, ("Interest Expense", "Interest Expense Non Operating"), col) or Decimal(0)
+        debt, debt_st = _value(bs, ("Total Debt",), col, nonneg=True)
+        interest_raw, int_st = _value(
+            inc, ("Interest Expense", "Interest Expense Non Operating"), col
         )
+        interest = None if interest_raw is None else abs(interest_raw)
         prev = _get(inc, ("Total Revenue", "Operating Revenue"), col + 1)
+        status: dict[str, Status] = {}
+        if debt_st:
+            status["total_debt_cr"] = debt_st
+        if int_st:
+            status["interest_cr"] = int_st
+        if prev is None:
+            status["revenue_prev_cr"] = "unavailable" if col + 1 >= inc.shape[1] else "missing"
         row: dict[str, Any] = {k: _cr(v) for k, v in vals.items()}
         row.update(
             symbol=symbol,
             period_end=period_end.isoformat(),
             filed_on=filed_on(period_end, result_dates).isoformat(),
+            filed_on_basis=filed_on_basis(period_end, result_dates),
             total_debt_cr=_cr(debt),
             interest_cr=_cr(interest),
             revenue_prev_cr=_cr(prev),
+            source="yahoo",
+            field_status=status,
         )
         out.append({k: (str(v) if isinstance(v, Decimal) else v) for k, v in row.items()})
     return out
