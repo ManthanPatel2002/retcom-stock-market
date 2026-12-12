@@ -6,3 +6,7 @@ Design: backend/docs/paper-trading/ARCHITECTURE.md §5.
 
 Paper only: nothing in this package can reach a broker.
 """
+
+# Bumped whenever fill, charge, margin or settlement behaviour changes. Stored with every result
+# next to the rules-file hash (``SimRules.version``), so old results stay explainable.
+SIM_VERSION = "2026.12.1"

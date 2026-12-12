@@ -119,6 +119,9 @@ def test_report_and_walk_forward() -> None:
     assert rep["trades"] == len(trades) > 0
     assert rep["gates"]["win_rate"] == 1.0 and rep["profit_factor"] is None  # no losses
     assert rep["years"][0]["year"] == 2023 and not rep["synthetic"]
+    from retcom_market.sim import SIM_VERSION
+
+    assert rep["provenance"] == {"sim_version": SIM_VERSION, "rules_version": RULES.sim.version}
     wf = evaluate.walk_forward(s, data, RULES, date(2023, 1, 10), date(2023, 6, 1), 40, 20, 7)
     assert wf.windows and wf.n_variants == 3 and wf.oos_trades
     assert all(t.day >= date.fromisoformat(wf.windows[0]["test_start"]) for t in wf.oos_trades)

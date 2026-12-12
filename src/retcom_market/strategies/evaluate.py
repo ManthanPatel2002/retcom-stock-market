@@ -24,6 +24,7 @@ from retcom_market.advisor.rules import Rules
 from retcom_market.backtest import gates as rg
 from retcom_market.backtest import stats
 from retcom_market.backtest.walkforward import Window, wfe, windows
+from retcom_market.sim.rules import provenance
 from retcom_market.strategies import engine
 from retcom_market.strategies.base import Strategy, check_params, defaults
 
@@ -94,6 +95,7 @@ def report(
         "years": years,
         "equity": [round(x, 4) for x in eq[::step]],
         "gates": rg.robustness(rs, n_variants, th, pbo_value=pbo_value, mc_runs=mc_runs),
+        "provenance": provenance(),
     }
 
 

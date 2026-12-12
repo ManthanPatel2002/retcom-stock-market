@@ -174,14 +174,30 @@ def ttl_limit(order: Order, ltp: Decimal, tick: Decimal) -> Decimal:
 
 
 # --------------------------------------------------------------------------- bar mode (backtests)
-def bar_fill(inst: Instrument, order: Order, bar: Bar, rules: SimRules) -> FillSlice | None:
+def bar_adverse_bps(inst: Instrument, rules: SimRules, min_adverse_bps: Decimal = ZERO) -> Decimal:
+    """Adverse cost (bps) on a market/stop fill in bar mode: the instrument class half-spread plus
+    ``slippage_bps`` (same as an aggressive LTP-mode fill on live quotes), or the caller's own
+    impact estimate when that is larger (never smaller: the conservative one wins)."""
+    hs = rules.fills.ltp_mode_half_spread_bps.get(spread_class(inst), Decimal(10))
+    return max(hs + rules.fills.slippage_bps, min_adverse_bps)
+
+
+def bar_fill(
+    inst: Instrument,
+    order: Order,
+    bar: Bar,
+    rules: SimRules,
+    *,
+    min_adverse_bps: Decimal = ZERO,
+) -> FillSlice | None:
     """Conservative OHLC fill for one bar (rules moved from advisor/paper.py):
     market fills at the open; a limit fills at the open if marketable there, else at the limit
     only if the bar trades through it; a stop triggers on high/low and fills at the worse of
-    trigger and open (gap); slippage + half-spread applied to market and stop fills."""
+    trigger and open (gap); slippage + half-spread applied to market and stop fills.
+    ``min_adverse_bps`` lets a caller with a per-symbol impact-cost estimate apply it instead,
+    when it is larger than the class default."""
     side = order.side
-    hs = rules.fills.ltp_mode_half_spread_bps.get(spread_class(inst), Decimal(10))
-    adverse_bps = hs + rules.fills.slippage_bps
+    adverse_bps = bar_adverse_bps(inst, rules, min_adverse_bps)
     ot = order.order_type
     qty = order.remaining
     if qty <= 0:
@@ -216,3 +232,20 @@ def bar_fill(inst: Instrument, order: Order, bar: Bar, rules: SimRules) -> FillS
             round_to_tick(_adverse(base, side, adverse_bps), inst.tick_size, side), qty
         )
     return None
+
+
+def close_fill(
+    inst: Instrument,
+    side: Side,
+    close: Decimal,
+    qty: int,
+    rules: SimRules,
+    *,
+    min_adverse_bps: Decimal = ZERO,
+) -> FillSlice:
+    """Market exit at a bar's close (time stop, invalidation, intraday square-off): the close
+    price moved against the order by the bar-mode adverse cost, rounded to the tick adversely."""
+    if qty <= 0:
+        raise ValueError("qty must be > 0")
+    bps = bar_adverse_bps(inst, rules, min_adverse_bps)
+    return FillSlice(round_to_tick(_adverse(close, side, bps), inst.tick_size, side), qty)

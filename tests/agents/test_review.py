@@ -7,10 +7,13 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from sqlalchemy import select
 
 from retcom_market.advisor import db, store
 from retcom_market.agents import lifecycle, review
 from retcom_market.strategies.templates import REGISTRY
+
+from .lifecycle_helpers import PASSED_EVIDENCE, approve
 
 D = Decimal
 NOW = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
@@ -86,16 +89,25 @@ def test_gate6_scored_on_paper_version(s: Any) -> None:
     row = next(x for x in out["items"] if x["version"] == v2.version)
     assert row["paper_trades"] == 35 and row["gate6"]["passed"], row
     assert v2.metrics["gate6_passed"] is True
-    lifecycle.move(s, "swing_ft", v2.version, "approved", actor="user", note="promote")
+    # Gate 6 alone does not approve: the backtest gates must have passed too.
+    with pytest.raises(lifecycle.LifecycleError, match="backtest gates"):
+        lifecycle.move(s, "swing_ft", v2.version, "approved", actor="user", note="promote")
+    v2.metrics = {**v2.metrics, "passed_backtest_gates": True}
+    row = lifecycle.move(s, "swing_ft", v2.version, "approved", actor="user", note="promote")
+    ev = row.metrics["approval"]
+    assert ev["strategy_version"] == v2.version and ev["gate6"]["passed"]
+    log = s.scalars(select(db.Change).where(db.Change.target == f"swing_ft v{v2.version}")).all()
+    assert log[-1].after["evidence"]["out_of_sample"] == {"expectancy_r": "0.16"}
 
 
 def test_drift_suspends_only_with_apply_and_rolls_back(s: Any) -> None:
     strat = REGISTRY["swing_ft"]
     lifecycle.ensure_versions(s, strat)
+    approve(s, "swing_ft", 1)  # v1 approved with evidence, so a rollback target exists
     v2 = lifecycle.new_version(
         s, strat, {}, status="paper", note="v2", now=NOW - timedelta(days=60)
     )
-    v2.metrics = {"gate6_passed": True, "out_of_sample": {"expectancy_r": "0.3"}}
+    v2.metrics = {**PASSED_EVIDENCE, "out_of_sample": {"expectancy_r": "0.3"}}
     lifecycle.move(
         s,
         "swing_ft",

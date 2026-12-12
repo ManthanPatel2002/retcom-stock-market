@@ -39,6 +39,7 @@ def test_dry_run_does_not_register(s, capsys, fake_engine):
     out = run(s, capsys, dry=True)
     assert out["dry_run"] is True and out["total_trades"] == 10
     assert out["setups"]["swing_s1_pullback"]["passed_backtest_gates"] is False  # n < 100
+    assert out["setups"]["swing_s1_pullback"]["provenance"]["rules_version"].startswith("sha256:")
     assert s.scalars(select(db.StrategyVersion)).all() == []
 
 

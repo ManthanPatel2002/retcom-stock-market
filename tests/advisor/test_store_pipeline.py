@@ -235,3 +235,82 @@ def test_decimal_roundtrip_exact_on_sqlite(s):
     s.flush()
     v = s.query(db.AgentViewRow).one()
     assert v.strength == D("0.123456789012345678")
+
+
+@pytest.mark.parametrize("status", ["candidate", "backtested", "suspended", "retired"])
+def test_non_trading_versions_are_vetoed_even_on_paper(s, status):
+    rid, _, sid = setup_run(s)
+    s.add(
+        db.StrategyVersion(
+            strategy_id="swing_s2_breakout", version=1, status=status, params={}, metrics={}
+        )
+    )
+    s.flush()
+    out = store.submit(s, rec(rid, sid), CFG, R, NOW)
+    assert out == {
+        "accepted": False,
+        "verdict": "vetoed",
+        "reasons": [f"LIFECYCLE_NOT_TRADING:{status}"],
+    }
+    assert s.query(db.Recommendation).count() == 0
+    assert s.query(db.Veto).one().reasons == [f"LIFECYCLE_NOT_TRADING:{status}"]
+
+
+def test_legacy_setup_without_version_is_recorded_as_unvalidated(s):
+    rid, _, sid = setup_run(s)
+    out = store.submit(s, rec(rid, sid), CFG, R, NOW)
+    lc = s.get(db.Recommendation, out["id"]).record["computed"]["lifecycle"]
+    assert lc["status"] == "unregistered" and lc["validation"] == "unvalidated"
+
+
+def _open_trade(s, close):
+    rid, _, sid = setup_run(s)
+    out = store.submit(s, rec(rid, sid), CFG, R, NOW)
+    t = NOW + timedelta(hours=20)
+    bars = [
+        Bar(t, D(479), max(D(482), D(close)), min(D(478), D(close)), D(close), 1000)
+    ]  # stop entry 480 fills, stays open
+    store.update_paper(s, lambda r: bars, R, t)
+    return s.get(db.PaperTrade, out["id"]), s.get(db.Recommendation, out["id"]), t, rid, sid
+
+
+def test_daily_loss_counts_open_mtm_loss_with_charges(s):
+    pt, _, t, _, _ = _open_trade(s, "470")
+    assert pt.qty_open > 0 and pt.mark_pnl < 0 and pt.mark_at == t
+    st = store.portfolio_state(s, CFG, t)
+    assert st.day_pnl_inr == 0 and st.open_mtm_loss_inr == pt.mark_pnl
+    assert st.day_loss_basis_inr == pt.mark_pnl
+
+
+def test_open_gains_never_offset_the_daily_loss(s):
+    pt, _, t, _, _ = _open_trade(s, "494")
+    assert pt.mark_pnl > 0
+    assert store.portfolio_state(s, CFG, t).open_mtm_loss_inr == 0
+
+
+def test_stale_mark_counts_as_stopped_out(s):
+    _, r, t, _, _ = _open_trade(s, "494")
+    late = t + timedelta(hours=CFG.mark_max_age_hours + 1)
+    st = store.portfolio_state(s, CFG, late)
+    assert st.open_mtm_loss_inr == -(r.risk_inr + r.costs_est_inr)
+
+
+def test_open_loss_alone_triggers_the_daily_loss_stop(s):
+    pt, _, t, rid, sid = _open_trade(s, "470")
+    tight = CFG.model_copy(update={"daily_loss_stop_pct": D("0.1")})  # cap = 500 INR
+    assert -pt.mark_pnl > tight.capital_inr * D("0.001")
+    out = store.submit(
+        s,
+        rec(
+            rid,
+            sid,
+            instrument={
+                **rec(rid, sid).candidate.instrument.model_dump(mode="json"),
+                "symbol": "XYZ",
+            },
+        ),
+        tight,
+        R,
+        t,
+    )
+    assert out["verdict"] == "vetoed" and "DAILY_LOSS_STOP" in out["reasons"]

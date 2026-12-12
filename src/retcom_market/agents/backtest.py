@@ -129,6 +129,10 @@ def evaluate_version(
             "gate_reasons": list(verdict.reasons),
             "notes": list(verdict.notes),
             "evaluated_at": datetime.now(UTC).isoformat(),
+            # evidence an approval records (lifecycle.approval_evidence)
+            "data_range": {k: [a.isoformat(), b.isoformat()] for k, (a, b) in w.items()},
+            "provenance": reps["validate"].get("provenance") or {},
+            "synthetic": any(bool(r.get("synthetic")) for r in reps.values()),
             **({"test": _brief(reps["test"])} if "test" in reps else {}),
             **(dict(extra) if extra else {}),
         }

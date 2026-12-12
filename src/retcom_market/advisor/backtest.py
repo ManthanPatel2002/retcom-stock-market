@@ -25,6 +25,7 @@ from retcom_market.advisor.paper import PaperInput, simulate
 from retcom_market.advisor.rules import Rules
 from retcom_market.backtest import gates as rg
 from retcom_market.backtest import stats
+from retcom_market.sim.rules import provenance
 
 QTY = 100  # fixed units; R-multiples are size-independent
 
@@ -150,4 +151,5 @@ def gates(
         "robustness": rob,
         "gates_not_run": not_run,
         "passed_backtest_gates": g2 and g3 and bool(rob["passed"]),
+        "provenance": provenance(),
     }

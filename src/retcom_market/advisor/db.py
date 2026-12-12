@@ -196,6 +196,10 @@ class PaperTrade(Base):
     mae: Mapped[Decimal | None] = mapped_column(DecimalType)  # worst adverse price seen
     mfe: Mapped[Decimal | None] = mapped_column(DecimalType)  # best favourable price seen
     last_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # open trades: last bar close, its time, net P&L if closed there (incl. charges); migration 0008
+    mark_price: Mapped[Decimal | None] = mapped_column(DecimalType)
+    mark_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    mark_pnl: Mapped[Decimal | None] = mapped_column(DecimalType)
 
 
 class Veto(Base):

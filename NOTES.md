@@ -98,7 +98,14 @@
 - 2026-12-12: PR #2 merged (ea03a27): hist + migration 0005, US knowledge Part 10, AI knowledge Part 11 + kb tool,
   0006 format fix, advisor change log. Fresh clones can now run all migrations.
 - 2026-12-12: fixed 2 strategy bugs found by the live backtests: `options_intraday` never fired (index bars have no volume → VWAP None; now falls back to mean typical price, as its rule says); `fund_results_day` skipped filings made on weekends/holidays (now: first session after the filing). Regression tests added.
+- 2026-12-12 (M1, branch feat/m1-baseline, uncommitted): one execution model (advisor paper/backtest use sim fills + charges,
+  advisor/costs.py = adapter, advisor charges TOML removed, provenance sim_version + rules_version on every result); lifecycle:
+  bootstrap = paper (unvalidated), approval needs backtest gates + Gate 6 + OOS evidence, store.submit lifecycle gate +
+  gates.toml [paper_unvalidated]; daily loss: engine breach blocks entries / cancels pending entries / alerts / no square-off
+  ([risk] in paper_rules.toml), advisor day loss = realized + open MTM loss incl. charges; migrations 0007 (approved without
+  evidence -> paper) and 0008 (paper_trades.mark_*); tests/conftest.py gives DB tests a throwaway database. 730 tests pass.
 ## Next
+- M1: after merge run `alembic upgrade head` (0007, 0008); F-17 exchange-rate check against a contract note.
 - Knowledge task: dated Indian charges before 2020-07 (longer backtests, long-term Gate 4).
 - Let the nightly bulk finish (daily, then 1m); then check Saturday's research reports in Paper Trading.
 - Daily bulk run of 2026-12-07 was stopped by low memory (machine 6.7 GB); it resumes nightly.

@@ -16,6 +16,9 @@ from retcom_market.advisor.risk import load_risk_config
 from retcom_market.advisor.rules import default_rules
 from retcom_market.agents import lifecycle, service
 from retcom_market.strategies.base import Signal, Strategy
+from retcom_market.strategies.templates import REGISTRY as REG
+
+from .lifecycle_helpers import approve
 
 D = Decimal
 NOW = datetime.now(UTC).replace(microsecond=0)
@@ -109,14 +112,25 @@ def test_scan_bootstraps_versions_and_stores_candidates(s: Any) -> None:
     out = service.scan(s, src, "fundtech-trader", "swing", rid)
     assert [c["symbol"] for c in out["candidates"]] == ["ABC", "XYZ"]
     v = lifecycle.versions(s, "swing_ft")
-    assert [(x.version, x.status, x.agent) for x in v] == [(1, "approved", "fundtech-trader")]
-    assert out["candidates"][0]["version_status"] == "approved"
+    # bootstrap templates start UNVALIDATED (paper), never approved
+    assert [(x.version, x.status, x.agent) for x in v] == [(1, "paper", "fundtech-trader")]
+    assert out["candidates"][0]["version_status"] == "paper"
     with pytest.raises(LookupError):
         service.scan(s, src, "risk-manager", "swing", rid)
 
 
+def test_unvalidated_paper_candidates_never_reach_the_leader(s: Any) -> None:
+    rid = setup_run(s)
+    out = service.scan(s, Fake({"swing_ft": [sig("ABC")]}), "fundtech-trader", "swing", rid)
+    assert out["candidates"][0]["version_status"] == "paper"
+    ds = service.run_consensus(s, rid)
+    assert [d.final for d in ds] == ["no_trade"]  # paper versions don't vote or publish
+
+
 def test_full_pipeline_leader_and_agent_books(s: Any) -> None:
     rid = setup_run(s)
+    lifecycle.ensure_versions(s, REG["swing_ft"])
+    approve(s, "swing_ft")
     out = service.scan(
         s, Fake({"swing_ft": [sig("ABC"), sig("XYZ")]}), "fundtech-trader", "swing", rid
     )
@@ -209,7 +223,7 @@ def test_paused_agent_gets_nothing(s: Any) -> None:
 def test_paper_version_only_fills_agent_book(s: Any) -> None:
     rid = setup_run(s)
     src = Fake({"longterm_ft": [sig("ABC")]})
-    service.scan(s, src, "fundtech-trader", "long_term", rid)  # bootstrap v1 approved
+    service.scan(s, src, "fundtech-trader", "long_term", rid)  # bootstrap v1 (paper)
     from retcom_market.strategies.templates import REGISTRY
 
     lifecycle.move(s, "longterm_ft", 1, "retired", actor="user", note="test")
@@ -226,6 +240,8 @@ def test_paper_version_only_fills_agent_book(s: Any) -> None:
 
 def test_drop_by_leader_is_logged(s: Any) -> None:
     rid = setup_run(s)
+    lifecycle.ensure_versions(s, REG["swing_ft"])
+    approve(s, "swing_ft")
     service.scan(s, Fake({"swing_ft": [sig("ABC")]}), "fundtech-trader", "swing", rid)
     d = service.run_consensus(s, rid)[0]
     res = service.submit(s, rid, CFG, R, NOW, {d.id: "results tomorrow"})
@@ -266,12 +282,15 @@ def test_lifecycle_rules(s: Any) -> None:
 
     lifecycle.ensure_versions(s, REGISTRY["swing_ft"])
     with pytest.raises(lifecycle.LifecycleError):
-        lifecycle.move(s, "swing_ft", 1, "paper", actor="engine", note="x")  # user-only
+        lifecycle.move(s, "swing_ft", 1, "approved", actor="engine", note="x")  # user-only
+    approve(s, "swing_ft", 1)  # v1 passes with full evidence
     v2 = lifecycle.new_version(s, REGISTRY["swing_ft"], {}, status="paper", note="v2")
     with pytest.raises(lifecycle.LifecycleError, match="Gate 6"):
         lifecycle.move(s, "swing_ft", v2.version, "approved", actor="user", note="x")
-    v2.metrics = {"gate6_passed": True}
-    lifecycle.move(s, "swing_ft", v2.version, "approved", actor="user", note="promote")
+    v2.metrics = {"gate6_passed": True}  # Gate 6 alone is not enough any more
+    with pytest.raises(lifecycle.LifecycleError, match="backtest gates"):
+        lifecycle.move(s, "swing_ft", v2.version, "approved", actor="user", note="x")
+    approve(s, "swing_ft", v2.version)
     st = {v.version: v.status for v in lifecycle.versions(s, "swing_ft")}
     assert st == {1: "retired", 2: "approved"}
     lifecycle.move(s, "swing_ft", 2, "suspended", actor="engine", note="drift")
@@ -284,10 +303,12 @@ def test_submit_with_backtest_evidence_from_evaluate_version(s: Any) -> None:
     from retcom_market.agents.backtest import _brief
 
     rid = setup_run(s)
+    lifecycle.ensure_versions(s, REG["swing_ft"])
+    approve(s, "swing_ft")
     service.scan(s, Fake({"swing_ft": [sig("ABC")]}), "fundtech-trader", "swing", rid)
     v = lifecycle.versions(s, "swing_ft")[0]
     rep = {"trades": 60, "expectancy_r": 0.25, "profit_factor": 1.6, "max_dd": 0.04, "gates": {}}
-    v.metrics = {"out_of_sample": _brief(rep), "passed_backtest_gates": True}
+    v.metrics = {**v.metrics, "out_of_sample": _brief(rep), "passed_backtest_gates": True}
     service.run_consensus(s, rid)
     res = service.submit(s, rid, CFG, R, NOW)
     assert res["errors"] == [] and len(res["published"]) == 1
@@ -300,3 +321,42 @@ def test_submit_with_backtest_evidence_from_evaluate_version(s: Any) -> None:
     service.run_consensus(s, rid2)
     res2 = service.submit(s, rid2, CFG, R, NOW)
     assert res2["errors"] == [] and res2["published"] == []  # negative backtest: vetoed
+
+
+def test_trade_eligibility_policy(s: Any) -> None:
+    lifecycle.ensure_versions(s, REG["swing_ft"])
+    e = lifecycle.trade_eligibility(s, "swing_ft", 1)
+    assert (e.allowed, e.status, e.validation) == (True, "paper", "unvalidated")
+    off = {"paper_unvalidated": {"allow_paper_trading": False}}
+    e = lifecycle.trade_eligibility(s, "swing_ft", 1, off)
+    assert not e.allowed and e.reason == "LIFECYCLE_UNVALIDATED_PAPER_DISABLED"
+    assert not lifecycle.trade_eligibility(s, "swing_ft", 1, {}).allowed  # missing config: closed
+    approve(s, "swing_ft")
+    assert lifecycle.trade_eligibility(s, "swing_ft", 1).validation == "validated"
+    lifecycle.move(s, "swing_ft", 1, "suspended", actor="engine", note="drift")
+    e = lifecycle.trade_eligibility(s, "swing_ft", 1)
+    assert not e.allowed and e.reason == "LIFECYCLE_NOT_TRADING:suspended"
+    e = lifecycle.trade_eligibility(s, "legacy_setup", 1)  # no version row: unvalidated
+    assert e.allowed and e.status == "unregistered" and e.validation == "unvalidated"
+
+
+def test_unvalidated_ideas_are_labelled_and_suspended_ones_never_trade(s: Any) -> None:
+    rid = setup_run(s)
+    service.scan(s, Fake({"swing_ft": [sig("ABC")]}), "fundtech-trader", "swing", rid)
+    service.run_consensus(s, rid)
+    service.submit(s, rid, CFG, R, NOW)
+    recs = s.scalars(select(db.Recommendation).where(db.Recommendation.run_id == rid)).all()
+    assert recs and all(not r.published for r in recs)  # agent book only
+    lc = recs[0].record["computed"]["lifecycle"]
+    assert lc == {
+        "strategy_version": 1,
+        "status": "paper",
+        "validation": "unvalidated",
+        "note": "Only 'validated' results passed the promotion gates.",
+    }
+    lifecycle.move(s, "swing_ft", 1, "suspended", actor="engine", note="failed safety check")
+    rid2 = setup_run(s)
+    out = service.scan(s, Fake({"swing_ft": [sig("XYZ")]}), "fundtech-trader", "swing", rid2)
+    assert out["candidates"] == []  # suspended versions produce no candidates at all
+    vetoes = s.scalars(select(db.Veto).where(db.Veto.run_id == rid2)).all()
+    assert vetoes == []

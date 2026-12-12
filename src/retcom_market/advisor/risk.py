@@ -45,6 +45,8 @@ class RiskConfig(BaseModel):
     stop_min_atr: Annotated[Decimal, Field(gt=0)]
     stop_max_atr: Annotated[Decimal, Field(gt=0)]
     phase: Literal["paper", "small_live", "normal"]
+    # an open trade's mark older than this counts as stopped out in the daily loss (fail closed)
+    mark_max_age_hours: Annotated[int, Field(ge=1, le=168)] = 96
     min_reward_risk: dict[Timeframe, Annotated[Decimal, Field(gt=0)]]
 
 
@@ -70,12 +72,19 @@ class PortfolioState:
     equity_inr: Decimal  # capital + realised net P&L
     peak_equity_inr: Decimal
     open_positions: tuple[OpenRisk, ...] = ()
-    day_pnl_inr: Decimal = Decimal(0)
+    day_pnl_inr: Decimal = Decimal(0)  # realized net P&L of trades closed today (IST session)
     week_pnl_inr: Decimal = Decimal(0)
     consecutive_losses: int = 0
     india_vix: Decimal | None = None
     event_mode: Literal["normal", "caution", "no_new_trades"] = "normal"
     paused_strategies: frozenset[str] = frozenset()
+    # open trades' loss if closed now, charges included (<= 0; see store._open_mtm_loss)
+    open_mtm_loss_inr: Decimal = Decimal(0)
+
+    @property
+    def day_loss_basis_inr(self) -> Decimal:
+        """What the daily loss stop compares: realized today + open MTM loss + costs."""
+        return self.day_pnl_inr + self.open_mtm_loss_inr
 
 
 @dataclass
@@ -140,7 +149,7 @@ def evaluate(
         if c.timeframe is Timeframe.INTRADAY
         else cfg.daily_loss_stop_pct
     )
-    if st.day_pnl_inr <= -stop_pct / 100 * st.equity_inr:
+    if st.day_loss_basis_inr <= -stop_pct / 100 * st.equity_inr:
         veto.append("DAILY_LOSS_STOP")
     if st.consecutive_losses >= cfg.consecutive_losses_cooloff:
         veto.append("CONSECUTIVE_LOSS_COOLOFF")

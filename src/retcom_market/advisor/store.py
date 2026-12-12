@@ -10,7 +10,7 @@ import json
 import logging
 import secrets
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -284,6 +284,7 @@ def portfolio_state(
     open_rows = s.scalars(
         select(db.Recommendation).where(db.Recommendation.status.in_(OPEN), *conds)
     ).all()
+    open_loss = _open_mtm_loss(s, open_rows, cfg, now)
     opens = tuple(
         OpenRisk(
             r.symbol,
@@ -304,7 +305,28 @@ def portfolio_state(
         and m.expectancy_r is not None
         and m.expectancy_r < 0
     )
-    return PortfolioState(equity, peak, opens, day, week, streak, vix, "normal", paused)
+    return PortfolioState(
+        equity, peak, opens, day, week, streak, vix, "normal", paused, open_mtm_loss_inr=open_loss
+    )
+
+
+def _open_mtm_loss(
+    s: Session, open_rows: Sequence[db.Recommendation], cfg: RiskConfig, now: datetime
+) -> Decimal:
+    """Loss of the book's filled, still-open trades if closed now, charges included (<= 0).
+
+    Conservative on purpose: open gains never offset losses, and a trade whose mark is missing
+    or older than ``cfg.mark_max_age_hours`` counts as stopped out (risk to stop + est. costs)."""
+    total = Decimal(0)
+    max_age = timedelta(hours=cfg.mark_max_age_hours)
+    for r in open_rows:
+        pt = s.get(db.PaperTrade, r.id)
+        if pt is None or pt.entry_at is None or pt.qty_open <= 0:
+            continue  # entry not filled: nothing at risk yet
+        fresh = pt.mark_pnl is not None and pt.mark_at is not None and now - pt.mark_at <= max_age
+        pnl = pt.mark_pnl if fresh and pt.mark_pnl is not None else -(r.risk_inr + r.costs_est_inr)
+        total += min(pnl, Decimal(0))
+    return total
 
 
 def active_weights(s: Session) -> dict[str, Decimal]:
@@ -381,6 +403,14 @@ def submit(
     if news is None:
         raise SubmitError("no news check for this run: run `advisor news-check` first")
     published = owner is None or owner.published
+    # Lifecycle: only approved versions are validated; unvalidated paper versions trade only if the
+    # policy allows it; suspended/retired/untested versions never trade (agents/lifecycle.py).
+    from retcom_market.agents.lifecycle import trade_eligibility
+
+    elig = trade_eligibility(s, c.strategy_id, c.strategy_version)
+    if not elig.allowed:
+        _veto(s, rec, [elig.reason], published)
+        return {"accepted": False, "verdict": "vetoed", "reasons": [elig.reason]}
     agent_cfg = (
         cfg.model_copy(
             update={
@@ -405,16 +435,10 @@ def submit(
         cfg = agent_cfg
         st = portfolio_state(s, cfg, now, agent=owner.agent)
     mode = str(news.payload.get("event_mode", "normal"))
-    st = PortfolioState(
-        st.equity_inr,
-        st.peak_equity_inr,
-        st.open_positions,
-        st.day_pnl_inr,
-        st.week_pnl_inr,
-        st.consecutive_losses,
-        st.india_vix,
-        mode if mode in ("normal", "caution", "no_new_trades") else "normal",  # type: ignore[arg-type]
-        st.paused_strategies,
+    # replace() keeps every other field (open MTM loss included); only the event mode changes
+    st = replace(
+        st,
+        event_mode=mode if mode in ("normal", "caution", "no_new_trades") else "normal",  # type: ignore[arg-type]
     )
     decision = evaluate(c, st, cfg, rules, today=now.date())
     if decision.verdict != "vetoed" and owner is not None and published:
@@ -550,6 +574,12 @@ def submit(
             "parts": cf.parts,
             "note": "Ranks ideas; NOT a probability of profit.",
         },
+        "lifecycle": {
+            "strategy_version": c.strategy_version,
+            "status": elig.status,
+            "validation": elig.validation,
+            "note": "Only 'validated' results passed the promotion gates.",
+        },
         "regime_snapshot": reg.id,
         "news_snapshot": news.id,
         "event_mode": mode,
@@ -671,6 +701,7 @@ def update_paper(s: Session, bars_for: Any, rules: Rules, now: datetime) -> list
             res.r_multiple,
         )
         pt.mae, pt.mfe, pt.last_checked_at = res.mae, res.mfe, now
+        pt.mark_price, pt.mark_at, pt.mark_pnl = res.mark_price, res.mark_at, res.mark_pnl
         s.merge(pt)
         known = {
             (e.event, e.at)
