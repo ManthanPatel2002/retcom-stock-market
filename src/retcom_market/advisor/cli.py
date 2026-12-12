@@ -442,7 +442,9 @@ def cmd_risk_check(s: Session, a: argparse.Namespace) -> int:
 def cmd_rec_submit(s: Session, a: argparse.Namespace) -> int:
     rec = RecommendationIn.model_validate(read_stdin())
     try:
-        res = store.submit(s, rec, load_risk_config(), default_rules(), now_utc())
+        res = store.submit(
+            s, rec, load_risk_config(), default_rules(), now_utc(), source="advisor.cli"
+        )
     except store.SubmitError as exc:
         return fail(f"rejected: {exc}")
     return emit(res)

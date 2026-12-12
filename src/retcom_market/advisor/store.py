@@ -13,7 +13,7 @@ import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -24,12 +24,19 @@ from sqlalchemy.orm import Session
 from retcom_market.advisor import confidence as conf
 from retcom_market.advisor import db, notify
 from retcom_market.advisor import perf as pf
-from retcom_market.advisor.models import AgentReport, RecommendationIn, Timeframe, utc_now
+from retcom_market.advisor.models import (
+    AgentReport,
+    RecommendationIn,
+    Timeframe,
+    instrument_id,
+    utc_now,
+)
 from retcom_market.advisor.regime import Fit, fit_value
 from retcom_market.advisor.risk import OpenRisk, PortfolioState, RiskConfig, evaluate
 from retcom_market.advisor.rules import Rules
 from retcom_market.advisor.settings import PROJECT_ROOT, get_settings
 from retcom_market.agents.registry import canonical
+from retcom_market.sim import SIM_VERSION
 
 log = logging.getLogger("retcom.advisor")
 IST = ZoneInfo("Asia/Kolkata")
@@ -350,6 +357,53 @@ class SubmitError(ValueError):
     pass
 
 
+# Version of the stored recommendation record (record["schema_version"], computed.provenance).
+# Bump on any change to the record's meaning; readers treat older records as having no provenance.
+REC_SCHEMA_VERSION = "rec.v1"
+SOURCES = frozenset({"agents.consensus", "strategies.scan", "advisor.cli", "direct"})
+
+
+def idempotency_key(rec: RecommendationIn, book: str, agent: str, decision_id: str | None) -> str:
+    """Same run + same book + same trade terms = the same recommendation (retries never
+    duplicate it). Built from the validated input, so it is deterministic."""
+    c = rec.candidate
+    core = {
+        "run": rec.run_id,
+        "book": book,
+        "agent": agent,
+        "decision": decision_id,
+        "strategy": [c.strategy_id, c.strategy_version],
+        "instrument": instrument_id(c.instrument),
+        "side": c.side.value,
+        "entry": [c.entry_type, str(c.entry), str(c.stop_loss)],
+        "targets": [[str(t.price), t.pct_qty] for t in c.targets],
+        "legs": [leg.model_dump(mode="json") for leg in c.legs],
+        "valid_until": c.valid_until.isoformat(),
+    }
+    raw = json.dumps(core, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode()).hexdigest()[:24]
+
+
+def _existing(
+    s: Session, rec: RecommendationIn, published: bool, agent: str, key: str
+) -> db.Recommendation | None:
+    c = rec.candidate
+    rows = s.scalars(
+        select(db.Recommendation).where(
+            db.Recommendation.run_id == rec.run_id,
+            db.Recommendation.strategy_id == c.strategy_id,
+            db.Recommendation.symbol == c.instrument.symbol,
+            db.Recommendation.published.is_(published),
+            db.Recommendation.agent == agent,
+        )
+    )
+    for r in rows:
+        prov = ((r.record or {}).get("computed") or {}).get("provenance") or {}
+        if prov.get("idempotency_key") == key:
+            return r
+    return None
+
+
 def _veto(s: Session, rec: RecommendationIn, reasons: list[str], notify_user: bool) -> None:
     c = rec.candidate
     s.add(
@@ -378,9 +432,22 @@ def submit(
     rules: Rules,
     now: datetime,
     owner: Owner | None = None,
+    *,
+    source: str = "direct",
 ) -> dict[str, Any]:
-    """Validate -> risk (leader and/or agent book) -> confidence -> store. ``owner`` None = the
-    legacy single-book path (whole portfolio)."""
+    """The one write path for every recommendation: nothing else creates
+    ``advisor.recommendations`` rows. Stages, in order (docs/RECOMMENDATION_PIPELINE.md):
+
+    contract + freshness -> context snapshots -> idempotency -> lifecycle eligibility ->
+    publication policy -> agent pause -> portfolio risk (leader and/or agent book) -> regime fit
+    -> backtest evidence -> confidence -> store with provenance.
+
+    Publication: only a consensus decision (``owner.published`` with a ``decision_id``) for a
+    *validated* (approved) strategy version reaches the leader book. Everything else, including
+    ``owner`` None (``strategies scan``, ``advisor rec submit``), is stored unpublished and is
+    sized on the whole-portfolio book. A recommendation is an idea, never an executable order."""
+    if source not in SOURCES:
+        raise SubmitError(f"unknown source: {source}")
     c = rec.candidate
     run = s.get(db.Run, rec.run_id)
     if run is None:
@@ -394,23 +461,49 @@ def submit(
             raise SubmitError(f"unknown snapshot id: {sid}")
     if c.valid_until <= now:
         raise SubmitError("valid_until is in the past")
-    if (now - c.as_of) > timedelta(days=4):
-        raise SubmitError("candidate data older than 4 days (stale)")
+    max_age = timedelta(hours=cfg.max_data_age_hours[c.timeframe])
+    if c.as_of > now + timedelta(minutes=5):
+        raise SubmitError("candidate data time is in the future")
+    if (now - c.as_of) > max_age:
+        raise SubmitError(
+            f"candidate data older than {cfg.max_data_age_hours[c.timeframe]} h "
+            f"for {c.timeframe.value} (stale)"
+        )
     reg = latest_snapshot(s, "regime", rec.run_id) or latest_snapshot(s, "regime")
     if reg is None:
         raise SubmitError("no regime snapshot: run `advisor regime` first")
     news = latest_snapshot(s, "news_check", rec.run_id)
     if news is None:
         raise SubmitError("no news check for this run: run `advisor news-check` first")
-    published = owner is None or owner.published
+    consensus = owner is not None and owner.published
+    if consensus and not (owner and owner.decision_id):
+        raise SubmitError("the leader book needs a consensus decision id")
+    book = "leader" if consensus else ("agent" if owner is not None else "direct")
+    agent = owner.agent if owner else ""
+    key = idempotency_key(rec, book, agent, owner.decision_id if owner else None)
+    dup = _existing(s, rec, consensus, agent, key)
+    if dup is not None:
+        return {
+            "accepted": True,
+            "duplicate": True,
+            "id": dup.id,
+            "verdict": str(((dup.record or {}).get("computed") or {}).get("verdict", "")),
+            "book": "leader" if dup.published else "agent",
+        }
     # Lifecycle: only approved versions are validated; unvalidated paper versions trade only if the
     # policy allows it; suspended/retired/untested versions never trade (agents/lifecycle.py).
     from retcom_market.agents.lifecycle import trade_eligibility
 
     elig = trade_eligibility(s, c.strategy_id, c.strategy_version)
     if not elig.allowed:
-        _veto(s, rec, [elig.reason], published)
+        _veto(s, rec, [elig.reason], consensus)
         return {"accepted": False, "verdict": "vetoed", "reasons": [elig.reason]}
+    if consensus and elig.validation != "validated":
+        # consensus already skips unvalidated versions; this guards a status change in between
+        reason = "LIFECYCLE_NOT_VALIDATED_FOR_LEADER_BOOK"
+        _veto(s, rec, [reason], True)
+        return {"accepted": False, "verdict": "vetoed", "reasons": [reason]}
+    published = consensus
     agent_cfg = (
         cfg.model_copy(
             update={
@@ -559,6 +652,7 @@ def submit(
         }
     rid = str(uuid.uuid4())
     record = rec.model_dump(mode="json")
+    record["schema_version"] = REC_SCHEMA_VERSION
     record["computed"] = {
         "quantity": decision.quantity,
         "lots": decision.lots,
@@ -579,6 +673,20 @@ def submit(
             "status": elig.status,
             "validation": elig.validation,
             "note": "Only 'validated' results passed the promotion gates.",
+        },
+        "provenance": {
+            "schema_version": REC_SCHEMA_VERSION,
+            "pipeline": book,
+            "source": source,
+            "correlation_id": rec.run_id,
+            "decision_id": owner.decision_id if owner else None,
+            "idempotency_key": key,
+            "instrument_id": instrument_id(c.instrument),
+            "data_as_of": c.as_of.astimezone(UTC).isoformat(),
+            "data_age_s": int((now - c.as_of).total_seconds()),
+            "submitted_at": now.astimezone(UTC).isoformat(),
+            "sim_version": SIM_VERSION,
+            "rules_version": rules.sim.version,
         },
         "regime_snapshot": reg.id,
         "news_snapshot": news.id,
@@ -652,7 +760,13 @@ def submit(
             "confidence": str(cf.score),
         },
     )
-    return {"accepted": True, "id": rid, "verdict": decision.verdict, **record["computed"]}
+    return {
+        "accepted": True,
+        "id": rid,
+        "verdict": decision.verdict,
+        "book": "leader",
+        **record["computed"],
+    }
 
 
 def update_paper(s: Session, bars_for: Any, rules: Rules, now: datetime) -> list[dict[str, str]]:

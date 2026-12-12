@@ -104,7 +104,16 @@
   gates.toml [paper_unvalidated]; daily loss: engine breach blocks entries / cancels pending entries / alerts / no square-off
   ([risk] in paper_rules.toml), advisor day loss = realized + open MTM loss incl. charges; migrations 0007 (approved without
   evidence -> paper) and 0008 (paper_trades.mark_*); tests/conftest.py gives DB tests a throwaway database. 730 tests pass.
+- 2026-12-12 (Milestone B, branch feat/milestone-b-core-integrity, uncommitted): one writer and one publication policy
+  (store.submit: the leader book only via a consensus decision on an approved version; strategies scan / `advisor rec submit`
+  store unpublished); rec.v1 provenance (source, pipeline, run, decision, idempotency key, instrument_id, data_as_of,
+  sim/rules version); per-timeframe freshness (risk.toml [max_data_age_hours]); one fundamentals engine `fundamentals/`
+  (factor_v1 authoritative, scorecard_v1 deprecated, adapters proven identical); exchange-charge note + pin test (F-17);
+  migration integrity tests; trading-safety invariant tests. 783 tests pass. Docs: workspace docs/RECOMMENDATION_PIPELINE.md,
+  FUNDAMENTALS.md, MIGRATIONS.md, CONTRACTS.md.
 ## Next
+- Milestone B: review, then commit (not yet authorised); FD-3 (loader writes debt 0 when unknown) needs a re-backtest;
+  P-7 maximum regime-snapshot age; confirm F-17 against NSE circular FA73061 or a contract note.
 - M1: after merge run `alembic upgrade head` (0007, 0008); F-17 exchange-rate check against a contract note.
 - Knowledge task: dated Indian charges before 2020-07 (longer backtests, long-term Gate 4).
 - Let the nightly bulk finish (daily, then 1m); then check Saturday's research reports in Paper Trading.

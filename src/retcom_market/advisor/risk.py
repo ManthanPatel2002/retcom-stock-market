@@ -47,6 +47,15 @@ class RiskConfig(BaseModel):
     phase: Literal["paper", "small_live", "normal"]
     # an open trade's mark older than this counts as stopped out in the daily loss (fail closed)
     mark_max_age_hours: Annotated[int, Field(ge=1, le=168)] = 96
+    # candidate market data (``as_of``) older than this is refused at submit (Milestone B)
+    max_data_age_hours: dict[Timeframe, Annotated[int, Field(ge=1, le=168)]] = Field(
+        default_factory=lambda: {
+            Timeframe.INTRADAY: 2,
+            Timeframe.SWING: 96,
+            Timeframe.LONG_TERM: 96,
+            Timeframe.WEEKLY_EXPIRY: 96,
+        }
+    )
     min_reward_risk: dict[Timeframe, Annotated[Decimal, Field(gt=0)]]
 
 

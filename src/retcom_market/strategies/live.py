@@ -428,7 +428,7 @@ def submit_signals(
             cand = to_candidate(sig, snap)
             Candidate.model_validate(cand)
             rec = recommendation(strat, sig, cand, run_id, regime)
-            out = store.submit(s, rec, cfg, rules, datetime.now(UTC))
+            out = store.submit(s, rec, cfg, rules, datetime.now(UTC), source="strategies.scan")
         except (ValueError, LookupError) as e:  # includes pydantic ValidationError, SubmitError
             res.errors.append(f"{sig.symbol}: {str(e)[:160]}")
             continue

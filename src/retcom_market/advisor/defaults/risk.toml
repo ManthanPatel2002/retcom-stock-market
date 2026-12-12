@@ -22,6 +22,14 @@ stop_min_atr = "0.5"
 stop_max_atr = "3"
 phase = "paper"
 
+# Freshness: a candidate built on market data older than this is refused (Milestone B, 2026-12-12)
+# [Strategy]. 96 h = the previous fixed limit (covers a weekend + holiday for daily-bar styles).
+[max_data_age_hours]
+intraday = 2
+swing = 96
+long_term = 96
+weekly_expiry = 96
+
 [min_reward_risk]
 # knowledge/20-recommendation-playbooks/recommendation-framework.md#3
 intraday = "1.5"

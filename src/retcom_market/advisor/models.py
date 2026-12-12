@@ -64,6 +64,19 @@ class Instrument(_Strict):
         return self
 
 
+def instrument_id(i: Instrument) -> str:
+    """Stable identity of an instrument across runs and repos: EXCHANGE:SEGMENT:SYMBOL, plus
+    :EXPIRY for derivatives and :STRIKE+TYPE for options, e.g. NSE:options:NIFTY:2026-12-17:25700CE.
+    Built only from the listed contract terms, never from a broker token."""
+    parts = [i.exchange, i.segment.value, i.symbol]
+    if i.expiry is not None:
+        parts.append(i.expiry.isoformat())
+    if i.strike is not None or i.option_type is not None:
+        strike = "" if i.strike is None else format(i.strike.normalize(), "f")
+        parts.append(f"{strike}{i.option_type or ''}")
+    return ":".join(parts)
+
+
 class Target(_Strict):
     price: Price
     pct_qty: Annotated[int, Field(gt=0, le=100)]

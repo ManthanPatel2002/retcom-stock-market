@@ -24,6 +24,7 @@ from retcom_market.advisor.indicators import Bar
 from retcom_market.advisor.paper import PaperInput, PaperResult, simulate
 from retcom_market.advisor.rules import Rules
 from retcom_market.backtest.walkforward import HoldoutLock, Mode
+from retcom_market.fundamentals import pit
 from retcom_market.strategies import factors as fx
 from retcom_market.strategies import synth
 from retcom_market.strategies.base import Context, Params, Signal, Strategy, check_params
@@ -94,9 +95,9 @@ class Dataset:
         """Latest row per symbol already filed on ``d`` (lag rule applied by the loader)."""
         out: dict[str, Mapping[str, Any]] = {}
         for sym, rows in self.fundamentals.items():
-            ok = [r for r in rows if r["filed_on"] <= d]
-            if ok:
-                out[sym] = max(ok, key=lambda r: r["filed_on"])
+            row = pit.as_of(rows, d)
+            if row is not None:
+                out[sym] = row
         return out
 
 

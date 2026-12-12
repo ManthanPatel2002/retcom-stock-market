@@ -518,6 +518,7 @@ def submit(
                 rules,
                 now,
                 owner,
+                source="agents.consensus",
             )
         except (ValueError, LookupError) as e:
             summary["errors"].append(f"{d.symbol}: {str(e)[:160]}")
@@ -556,6 +557,7 @@ def submit(
                     rules,
                     now,
                     owner,
+                    source="agents.consensus",
                 )
             except (ValueError, LookupError) as e:
                 summary["errors"].append(f"{row.symbol} ({row.agent}): {str(e)[:160]}")

@@ -1,0 +1,42 @@
+# Fundamental scoring profiles (retcom_market.fundamentals.scoring). Milestone B, 2026-12-12.
+#
+# Cut-offs are [Opinion]/[Strategy] choices (knowledge/03-fundamental-analysis/key-ratios.md,
+# screening-checklist.md), not facts. A profile is frozen once used: a change to any value below
+# needs a NEW profile name (e.g. factor_v2), a backtest re-run of every strategy that uses it and
+# a new strategy version. Never edit a profile in place: scores would change silently.
+#
+# A pillar scores 0..len(cuts) points per metric: "higher" = how many cut-offs the value reaches,
+# "lower" = len(cuts) minus that. A missing metric scores 0 (it is listed in `missing`).
+# Several metrics in one pillar: floor of their mean. full_if_zero: that input == 0 gives full
+# points (no debt = best balance sheet). total = sum(points) * out_of // sum(pillar maxima).
+
+[factor_v1]
+title = "Strategy factor score (0-100)"
+status = "authoritative"  # strategies: templates, agent templates, backtests
+price = "argument"  # earnings yield at the caller's price: the price ON the backtest day
+point_in_time = true  # used only on rows already filed (fundamentals.pit.as_of)
+out_of = 100
+red_flags = ["LOSS_MAKING", "CFO_PAT_LT_0_5", "INTEREST_COVER_LT_1_5"]
+pillars = [
+  { name = "quality", metrics = ["roce_pct", "ebit_margin_pct"], better = "higher", cuts = [["10", "15", "20", "25"], ["8", "12", "18", "25"]] },
+  { name = "cash_conversion", metrics = ["cfo_pat"], better = "higher", cuts = [["0.6", "0.8", "1", "1.2"]] },
+  { name = "balance_sheet", metrics = ["debt_equity"], better = "lower", cuts = [["0.3", "0.7", "1.2", "2"]], full_if_zero = "total_debt_cr" },
+  { name = "growth", metrics = ["revenue_growth_1y_pct"], better = "higher", cuts = [["0", "8", "15", "25"]] },
+  { name = "valuation", metrics = ["earnings_yield_pct"], better = "higher", cuts = [["2", "3", "5", "7"]] },
+]
+
+[scorecard_v1]
+title = "Advisor scorecard (0-25)"
+status = "deprecated"  # kept only for `advisor fundamentals` and the legacy long-term scan
+price = "row"  # P/E from the import row's own price (import time): NOT point-in-time
+point_in_time = false  # never use in a historical simulation
+out_of = 25
+stale_after_days = 200  # > 2 quarters after period end
+red_flags = ["PLEDGE_GT_25PCT", "AUDITOR_QUALIFIED", "CFO_PAT_LT_0_5", "INTEREST_COVER_LT_1_5", "LOSS_MAKING"]
+pillars = [
+  { name = "quality", metrics = ["roce_pct", "ebit_margin_pct"], better = "higher", cuts = [["8", "12", "15", "20", "25"], ["5", "10", "15", "20", "25"]] },
+  { name = "growth", metrics = ["sales_cagr_3y_pct", "eps_cagr_3y_pct"], better = "higher", cuts = [["0", "5", "10", "15", "20"], ["0", "5", "10", "15", "20"]] },
+  { name = "valuation", metrics = ["pe"], better = "lower", cuts = [["15", "25", "35", "50", "80"]] },
+  { name = "balance_sheet", metrics = ["debt_equity"], better = "lower", cuts = [["0.3", "0.6", "1", "1.5", "2"]], full_if_zero = "total_debt_cr" },
+  { name = "cash_conversion", metrics = ["cfo_pat"], better = "higher", cuts = [["0.5", "0.7", "0.85", "1", "1.2"]] },
+]
