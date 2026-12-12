@@ -234,6 +234,7 @@ def dump(eng: Engine, keep_since: datetime | None = None) -> dict[str, Any]:
                 "max_open_orders": v.max_open_orders,
                 "daily_loss_limit": _d(v.daily_loss_limit),
                 "kill_switch": v.kill_switch,
+                "loss_breached_at": _dt(v.loss_breached_at),
             }
             for k, v in eng.limits.items()
         },
@@ -277,6 +278,8 @@ def restore(eng: Engine, d: dict[str, Any]) -> None:
             int(v["max_open_orders"]),
             _pd(v["daily_loss_limit"]),
             bool(v["kill_switch"]),
+            # absent in snapshots written before M1 (2026-12-12): not breached
+            _pdt(v.get("loss_breached_at")),
         )
     for o in d["orders"]:
         order = order_from_dict(o)

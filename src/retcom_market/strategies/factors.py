@@ -1,8 +1,8 @@
 """Shared, look-ahead-safe building blocks for the 5 templates.
 
-Fundamental score (0-100) mirrors the advisor scorecard pillars (knowledge
-03-fundamental-analysis/key-ratios.md, earnings-quality-red-flags.md) but works on one
-point-in-time annual row plus the price *on the day*, so valuation is never taken from today.
+Fundamental score (0-100) and red flags come from the one fundamentals engine
+(``retcom_market.fundamentals``, profile ``factor_v1``): one point-in-time annual row plus the
+price *on the day*, so valuation is never taken from today.
 """
 
 from __future__ import annotations
@@ -13,69 +13,28 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from retcom_market import fundamentals as fe
 from retcom_market.advisor import indicators as ind
 from retcom_market.advisor.indicators import Bar
 
 D = Decimal
 IST = ZoneInfo("Asia/Kolkata")
 ZERO = D(0)
-
-
-def _d(row: Mapping[str, Any], k: str) -> Decimal | None:
-    v = row.get(k)
-    return None if v is None else D(str(v))
-
-
-def _band(x: Decimal | None, cuts: Sequence[Decimal]) -> int:
-    """0..len(cuts): how many cut-offs x reaches."""
-    return 0 if x is None else sum(1 for c in cuts if x >= c)
+PROFILE = "factor_v1"
 
 
 def red_flags(row: Mapping[str, Any]) -> list[str]:
-    pat, cfo = _d(row, "pat_cr"), _d(row, "cfo_cr")
-    ebit, interest = _d(row, "ebit_cr"), _d(row, "interest_cr")
-    flags = []
-    if pat is not None and pat <= 0:
-        flags.append("LOSS_MAKING")
-    if pat and pat > 0 and cfo is not None and cfo / pat < D("0.5"):
-        flags.append("CFO_PAT_LT_0_5")
-    if interest and interest > 0 and ebit is not None and ebit / interest < D("1.5"):
-        flags.append("INTEREST_COVER_LT_1_5")
-    return flags
+    """Blocking red flags of the authoritative profile (factor_v1) for one point-in-time row:
+    the raised ones, plus ``UNCHECKED:<flag>`` for a flag whose input is absent. Fail closed:
+    a gap never lets a stock pass a gate a real value could have failed (Milestone C, FD-3)."""
+    raised, unchecked = fe.red_flags(row, PROFILE)
+    return [*raised, *(f"UNCHECKED:{f}" for f in unchecked)]
 
 
 def fundamental_score(row: Mapping[str, Any], price: Decimal) -> int:
-    """0-100: quality (ROCE, margin), cash conversion, balance sheet, growth, earnings yield.
-
-    Each of the 5 pillars scores 0-4 (cut-offs below), total scaled to 100.
-    """
-    rev, ebit, pat = _d(row, "revenue_cr"), _d(row, "ebit_cr"), _d(row, "pat_cr")
-    cfo, eq, debt = _d(row, "cfo_cr"), _d(row, "equity_cr"), _d(row, "total_debt_cr") or ZERO
-    shares, prev = _d(row, "shares_cr"), _d(row, "revenue_prev_cr")
-    cap = (eq or ZERO) + debt
-    roce = ebit / cap * 100 if ebit is not None and cap > 0 else None
-    margin = ebit / rev * 100 if ebit is not None and rev else None
-    cash = cfo / pat if cfo is not None and pat and pat > 0 else None
-    de = debt / eq if eq and eq > 0 else None
-    growth = (rev / prev - 1) * 100 if rev is not None and prev and prev > 0 else None
-    ey = pat / shares / price * 100 if pat is not None and shares and price > 0 else None
-    pts = (
-        (_band(roce, (D(10), D(15), D(20), D(25))) + _band(margin, (D(8), D(12), D(18), D(25))))
-        // 2
-        + _band(cash, (D("0.6"), D("0.8"), D(1), D("1.2")))
-        + _balance(debt, de)
-        + _band(growth, (D(0), D(8), D(15), D(25)))
-        + _band(ey, (D(2), D(3), D(5), D(7)))
-    )
-    return int(pts * 100 // 20)
-
-
-def _balance(debt: Decimal, de: Decimal | None) -> int:
-    if debt == 0:
-        return 4
-    if de is None:
-        return 0
-    return 4 - _band(de, (D("0.3"), D("0.7"), D("1.2"), D(2)))
+    """0-100 from the fundamentals engine (profile factor_v1): quality (ROCE, margin), cash
+    conversion, balance sheet, 1-year growth, earnings yield at ``price`` (the day's close)."""
+    return fe.total(row, PROFILE, price=price)
 
 
 def passes_fundamentals(

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import bisect
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
@@ -119,7 +120,9 @@ def option_trade(
     if und not in STRIKE_STEP:
         raise SynthError(f"synthetic options only on index underlyings, not {und}")
     check_defined_risk(sig.legs)
-    res = simulate(pi, path, rules)
+    # The bars are the index, not an option: index-level fills use the index-future fill class;
+    # the option bid/ask is charged below as HALF_SPREAD_PCT per leg, in and out.
+    res = simulate(replace(pi, fill_segment=Segment.FUTURES), path, rules)
     if res.entry_at is None or res.entry_price is None or res.exit_at is None or not res.qty_closed:
         return None
     step, lot = STRIKE_STEP[und], data.lots.get(und, DEFAULT_LOT)

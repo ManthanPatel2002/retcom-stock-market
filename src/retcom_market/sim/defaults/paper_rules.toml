@@ -5,6 +5,21 @@
 # Rates are fractions (0.001 = 0.1%). verify = true marks values that need a re-check.
 
 # ---------------------------------------------------------------- statutory + exchange charges
+# Exchange charge note (2026-12-12, Milestone B, docs/TECHNICAL_DEBT.md F-17). NEEDS AUTHORITATIVE
+# CONFIRMATION; values deliberately unchanged.
+# - From 2024-10-01 NSE cash = 0.00297% of turnover + IPFT Rs 10/crore (0.0001%) (Zerodha bulletin
+#   391488, Business Standard 2024-09-27) = 0.00307% in all.
+# - NSE circular NSE/FA/73061 (2026-02-27; effective 2026-03-01 per a TeamLease summary, primary
+#   PDF not read) cut IPFT to Rs 0.01/crore and raised the transaction charge so the total stays
+#   the same: 0.0030699% + 0.0000001% = 0.00307%. Angel One lists exactly these rates.
+#   F&O follows the same pattern (futures 0.00173% + 0.0000999% = 0.0018299%; options 0.03503%
+#   + 0.0004999% = 0.0355299%). So the knowledge example 0.00297% is the transaction charge
+#   WITHOUT IPFT under the 2024 split; the total cost per trade is the same under both splits.
+# - Known gap: these rows apply from 2020-07-01, but before 2024-10-01 NSE used turnover slabs
+#   (not verified here). Backtests before 2024-10-01 therefore use the 2024+ total, a
+#   documented approximation. To fix: add dated rows from the NSE circulars (evidence needed:
+#   the NSE transaction-charge circulars for 2020-2024 and FA73061 itself).
+# - tests/sim/test_exchange_charge_pin.py pins these rows: change them only with a new dated row.
 # side: stt_buy/stt_sell apply to traded value (options/premium-based segments: premium value).
 [[charges]]
 key = "eq_delivery"
@@ -236,3 +251,11 @@ stale_quote_seconds = 5
 ltp_mode_half_spread_bps = { index_option = "15", stock_option = "40", future = "2", equity = "5", commodity = "3", currency = "2" }
 fat_finger_pct = "0.20"             # limit price must be within 20% of LTP (options: see below)
 fat_finger_option_pct = "2.00"
+
+# ---------------------------------------------------------------- daily loss response (M1, 2026-12-12)
+# Daily loss = session-start equity - equity now (realized + unrealized MTM + charges). On a breach the
+# engine always blocks new entries until the next session and raises an alert. Exits keep working.
+# Knowledge: 16-risk-and-portfolio/risk-of-ruin-and-drawdown-control.md ("no new trades today").
+[risk]
+cancel_pending_entries_on_daily_loss = true
+square_off_on_daily_loss = false    # only false loads: no documented, tested liquidation policy yet

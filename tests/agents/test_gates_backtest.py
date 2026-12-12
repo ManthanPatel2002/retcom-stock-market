@@ -116,13 +116,15 @@ def test_evaluate_version_failure_keeps_candidate_and_logs_reasons(s: Any) -> No
     assert v.metrics["gate_reasons"]
 
 
-def test_approved_bootstrap_is_not_moved_by_backtest(s: Any) -> None:
+def test_bootstrap_starts_unvalidated_and_is_not_moved_by_backtest(s: Any) -> None:
     strat = REGISTRY["swing_ft"]
     lifecycle.ensure_versions(s, strat)
     v = lifecycle.versions(s, "swing_ft")[0]
     run = FakeRunner({"develop": rep(150, 0.3, 1.6), "validate": rep(60, 0.2, 1.5)})
     out = abt.evaluate_version(s, run, strat, v.version, pbo=0.1)
-    assert out["moved_to"] is None and v.status == "approved"
+    assert out["moved_to"] is None and v.status == "paper"  # passing gates never self-approves
+    assert lifecycle.validation_label(v.status) == "unvalidated"
+    assert v.metrics["data_range"]["develop"] and "provenance" in v.metrics  # fake runner: {}
 
 
 def test_propose_new_version_is_candidate(s: Any) -> None:

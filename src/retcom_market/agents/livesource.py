@@ -34,7 +34,12 @@ class LiveSource:
                 raise LookupError("DATABASE_URL is not set (stock-market/.env)")
             self._eng = create_engine(st.database_url.get_secret_value(), pool_pre_ping=True)
             self._data = sdata.build(
-                self._eng, st.data_dir(), self.today, self.today, lots=ls.lots(self._eng)
+                self._eng,
+                st.data_dir(),
+                self.today,
+                self.today,
+                lots=ls.lots(self._eng),
+                legacy_zero=sdata.LIVE_LEGACY_ZERO,
             )
         return self._eng, self._data
 

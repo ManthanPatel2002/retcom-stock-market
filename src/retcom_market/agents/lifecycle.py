@@ -4,6 +4,12 @@ docs/agents/ARCHITECTURE.md §5.3 and §6. Every status change is a row update w
 ``changes`` log entry; a running version is never edited (a change makes version v+1). Only the
 user moves a version to ``paper`` or ``approved`` (``decide``); the engine may only ``suspend``
 (drift / auto-pause) and roll back to the last approved version.
+
+``paper`` means **unvalidated**: the version may collect paper results (own, labelled accounts;
+policy ``[paper_unvalidated]`` in gates.toml) but has not passed the promotion gates. Only
+``approved`` is validated, and approval needs recorded evidence: backtest gates passed AND Gate 6
+(paper results) passed, plus the data range and the simulator/rules versions that produced them.
+Nothing starts approved: the five bootstrap templates start in ``paper`` (M1, 2026-12-12).
 """
 
 from __future__ import annotations
@@ -32,9 +38,11 @@ STATUSES: tuple[Status, ...] = (
 )
 # Versions that produce candidates in a run; only "approved" ones can be published by the leader.
 TRADING: tuple[Status, ...] = ("approved", "paper")
-# The five templates the user approved on 2026-12-07 (PLAN-5-STYLES) start as approved v1; every
-# later strategy starts as a candidate and must pass the gates and the user's approval.
-BOOTSTRAP_APPROVED = frozenset(
+# Only these statuses count as validated (passed the gates with recorded evidence).
+VALIDATED: tuple[Status, ...] = ("approved",)
+# The five templates the user chose on 2026-12-07 (PLAN-5-STYLES) start as PAPER v1 (unvalidated:
+# no gate has passed yet); every later strategy starts as a candidate. None starts approved.
+BOOTSTRAP_PAPER = frozenset(
     {"swing_ft", "longterm_ft", "intraday_news", "options_intraday", "options_weekly"}
 )
 # Allowed moves: (from, to) -> who may make it.
@@ -57,6 +65,82 @@ MOVES: dict[tuple[str, str], Literal["engine", "user"]] = {
 
 class LifecycleError(ValueError):
     pass
+
+
+def is_validated(status: str) -> bool:
+    return status in VALIDATED
+
+
+def validation_label(status: str) -> Literal["validated", "unvalidated", "not_trading"]:
+    """How a version's results may be presented: only ``approved`` results are validated."""
+    if status in VALIDATED:
+        return "validated"
+    return "unvalidated" if status in TRADING else "not_trading"
+
+
+@dataclass(frozen=True)
+class TradeEligibility:
+    allowed: bool
+    status: str  # version status, or "unregistered" (legacy setup with no version row)
+    validation: Literal["validated", "unvalidated", "not_trading"]
+    reason: str = ""
+
+
+def unvalidated_paper_allowed(cfg: Mapping[str, Any] | None = None) -> bool:
+    from retcom_market.agents import gates
+
+    pol = (cfg if cfg is not None else gates.load()).get("paper_unvalidated", {})
+    return bool(pol.get("allow_paper_trading", False))  # missing config fails closed
+
+
+def trade_eligibility(
+    s: Session, strategy_id: str, version: int, cfg: Mapping[str, Any] | None = None
+) -> TradeEligibility:
+    """May an idea from this strategy version be recorded and paper traded, and how is it labelled?
+
+    approved -> validated. paper (or a legacy setup with no version row) -> unvalidated, only if
+    ``[paper_unvalidated] allow_paper_trading``. Every other status never trades, not even on paper.
+    """
+    row = s.get(db.StrategyVersion, (strategy_id, version))
+    status = row.status if row is not None else "unregistered"
+    if status in VALIDATED:
+        return TradeEligibility(True, status, "validated")
+    if status in ("paper", "unregistered"):
+        if unvalidated_paper_allowed(cfg):
+            return TradeEligibility(True, status, "unvalidated")
+        return TradeEligibility(
+            False, status, "unvalidated", "LIFECYCLE_UNVALIDATED_PAPER_DISABLED"
+        )
+    return TradeEligibility(False, status, "not_trading", f"LIFECYCLE_NOT_TRADING:{status}")
+
+
+def approval_evidence(row: db.StrategyVersion) -> dict[str, Any]:
+    """The recorded evidence an approval needs (gates.toml; ARCHITECTURE §5.4). Raises
+    ``LifecycleError`` listing every missing or failed item. Thresholds are never relaxed here."""
+    m = dict(row.metrics or {})
+    missing: list[str] = []
+    if m.get("passed_backtest_gates") is not True:
+        missing.append("backtest gates 2-5 have not passed for this version")
+    if m.get("gate6_passed") is not True:
+        missing.append("Gate 6 (paper results) has not passed for this version")
+    oos = m.get("out_of_sample") or {}
+    if not oos:
+        missing.append("no out-of-sample backtest result is recorded")
+    if missing:
+        raise LifecycleError("cannot approve: " + "; ".join(missing))
+    return {
+        "strategy_version": row.version,
+        "params": dict(row.params or {}),
+        "backtest_gates": {
+            k: m.get(k)
+            for k in ("passed_backtest_gates", "gate2_in_sample", "gate3_out_of_sample")
+            if k in m
+        },
+        "out_of_sample": oos,
+        "gate6": m.get("gate6") or {"passed": True},
+        "data_range": m.get("data_range") or m.get("split") or {},
+        "provenance": m.get("provenance") or {},
+    }
 
 
 @dataclass(frozen=True)
@@ -108,7 +192,7 @@ def ensure_versions(
     if versions(s, strat.id):
         return
     m = meta(strat)
-    status: Status = "approved" if strat.id in BOOTSTRAP_APPROVED else "candidate"
+    status: Status = "paper" if strat.id in BOOTSTRAP_PAPER else "candidate"
     params = check_params(strat, dict(adopted or {}))
     s.add(
         db.StrategyVersion(
@@ -122,8 +206,8 @@ def ensure_versions(
             status_at=now or db.now_utc(),
             status_note="bootstrap: "
             + (
-                "user-approved template (PLAN-5-STYLES)"
-                if status == "approved"
+                "template chosen for paper trials (PLAN-5-STYLES); UNVALIDATED, no gate passed"
+                if status == "paper"
                 else "new strategy, not tested yet"
             ),
         )
@@ -182,8 +266,9 @@ def move(
         raise LifecycleError(f"{row.status} -> {to} is not an allowed move")
     if who == "user" and actor != "user":
         raise LifecycleError(f"{row.status} -> {to} needs the user's decision")
-    if to == "approved" and actor == "user" and not (row.metrics or {}).get("gate6_passed"):
-        raise LifecycleError("Gate 6 (paper results) has not passed for this version")
+    evidence: dict[str, Any] = {}
+    if to == "approved":
+        evidence = approval_evidence(row)  # raises when a gate is missing or failed
     before = {"status": row.status}
     now = now or db.now_utc()
     if to == "approved":
@@ -192,7 +277,11 @@ def move(
                 other.status, other.status_at = "retired", now
                 other.status_note = f"superseded by v{version}"
     row.status, row.status_at, row.status_note = to, now, note[:300]
-    _log(s, f"{strategy_id} v{version}", note, before, {"status": to}, "applied")
+    after: dict[str, Any] = {"status": to, "actor": actor}
+    if evidence:
+        after["evidence"] = evidence
+        row.metrics = {**(row.metrics or {}), "approval": evidence}
+    _log(s, f"{strategy_id} v{version}", note, before, after, "applied")
     if to == "suspended" and before["status"] == "approved":
         prev = next(
             (

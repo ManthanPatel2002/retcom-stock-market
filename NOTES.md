@@ -98,7 +98,62 @@
 - 2026-12-12: PR #2 merged (ea03a27): hist + migration 0005, US knowledge Part 10, AI knowledge Part 11 + kb tool,
   0006 format fix, advisor change log. Fresh clones can now run all migrations.
 - 2026-12-12: fixed 2 strategy bugs found by the live backtests: `options_intraday` never fired (index bars have no volume → VWAP None; now falls back to mean typical price, as its rule says); `fund_results_day` skipped filings made on weekends/holidays (now: first session after the filing). Regression tests added.
+- 2026-12-12 (M1, branch feat/m1-baseline, uncommitted): one execution model (advisor paper/backtest use sim fills + charges,
+  advisor/costs.py = adapter, advisor charges TOML removed, provenance sim_version + rules_version on every result); lifecycle:
+  bootstrap = paper (unvalidated), approval needs backtest gates + Gate 6 + OOS evidence, store.submit lifecycle gate +
+  gates.toml [paper_unvalidated]; daily loss: engine breach blocks entries / cancels pending entries / alerts / no square-off
+  ([risk] in paper_rules.toml), advisor day loss = realized + open MTM loss incl. charges; migrations 0007 (approved without
+  evidence -> paper) and 0008 (paper_trades.mark_*); tests/conftest.py gives DB tests a throwaway database. 730 tests pass.
+- 2026-12-12 (Milestone B, branch feat/milestone-b-core-integrity, committed 0dfc4a9): one writer and one publication policy
+  (store.submit: the leader book only via a consensus decision on an approved version; strategies scan / `advisor rec submit`
+  store unpublished); rec.v1 provenance (source, pipeline, run, decision, idempotency key, instrument_id, data_as_of,
+  sim/rules version); per-timeframe freshness (risk.toml [max_data_age_hours]); one fundamentals engine `fundamentals/`
+  (factor_v1 authoritative, scorecard_v1 deprecated, adapters proven identical); exchange-charge note + pin test (F-17);
+  migration integrity tests; trading-safety invariant tests. 783 tests pass. Docs: workspace docs/RECOMMENDATION_PIPELINE.md,
+  FUNDAMENTALS.md, MIGRATIONS.md, CONTRACTS.md.
+- 2026-12-12 (Milestone C, branch feat/milestone-c-data-integrity): FD-3: Yahoo loader writes None + field_status
+  (missing/unavailable/invalid) instead of 0; engine reads unusable values as absent (score complete=False, unchecked
+  flags); financial flags with absent inputs block (fail closed); history file v2 with schema_version, old file kept by
+  hash; v1 zeros read as_reported (backtests) or missing (live scans, replays); `python -m retcom_market.strategies fundamentals-audit`
+  (read-only; 8/849 rows, 5 companies); opt-in staleness cut-off. P-7: store.select_regime (same run first, age per
+  timeframe in risk.toml, future/incomplete/no-data refused, intraday same session), used by submit, consensus and agent
+  context; VIX from the chosen regime; regime_provenance stored. ui-event.v1 contract (notify.UiEventV1, validated on
+  publish, golden fixture tests/contracts/ui_event.v1.json). Lineage: config hashes + snapshot checksums on records,
+  backtest `lineage` + `cost_basis`. 821 tests pass, ruff/format/mypy clean. Docs: workspace docs/FUNDAMENTALS.md §5,
+  REGIME_FRESHNESS.md, DATA_LINEAGE.md, HISTORICAL_COSTS.md, CONTRACTS.md §4-6.
+- 2026-12-12 (Milestone D, branch feat/milestone-d-historical-integrity): lineage.py (canonical-json.v1, bars-lines.v1
+  hash, file hashes, git revision, environment); backtest-lineage.v2 (bars per series, minute files, universe members +
+  sha256, calendar, code, env, outputs, reproducibility complete/missing/caveats; `backtest --universe-file`; skipped
+  bars counted); md/quality.py + `strategies data-audit` (read-only bar quality report, 0 fail on the store);
+  fundamentals/freshness.py + defaults/freshness.toml (PROPOSED, only the read-only fundamentals-audit uses it);
+  sim/events.py paper-event.v1 (fixture tests/contracts/paper_event.v1.json, mirrored to the frontend);
+  agents/lineage.py agent-lineage.v1 in recommendation provenance (prompt-file hashes, declared model). Bias guard
+  tests. 876 tests pass, ruff/format/mypy clean. Docs: workspace docs/MILESTONE_D_REPORT.md, BACKTEST_BIAS_AUDIT.md,
+  HISTORICAL_DATA_QUALITY.md, DATA_LINEAGE.md §5-7, FUNDAMENTALS.md §6, CONTRACTS.md §7.
+- 2026-12-12 (Milestone E, branch feat/milestone-e-platform-completion): md/registry.py dataset registry (snapshots,
+  preserved versions, changes.jsonl, verify/checkout/view, validated derivatives; `md dataset ...`; manifest paths and
+  hashes checked on load); md/bulk.py no unfinished bars (daily before 16:00 IST, forming minute) + 5-day daily refetch
+  (`--refetch-days`), summary shows unfinished_bars_skipped; md/adjustment.py adjustment status + vintage comparison
+  (`md adjustment`; found DQ-3 part-day bars on 2026-12-07); strategies/universe.py PIT universe (universe-history.v1,
+  CSV import, hist.index_membership adapter, per-day selection, coverage in lineage; `strategies universe ...`,
+  `backtest --universe-history/--snapshot/--offline`); advisor/paper.LiquidityCap + engine.Execution (optional volume
+  cap, rupee sizing, `--liquidity-sensitivity`; legacy trade lists identical on real data); fund_results_day timing fix
+  (first usable session; test first); fundamentals/refresh.py (stage/compare/promote; `fundamentals-history --stage`,
+  `fundamentals-refresh`); options_capability.py (in option manifests); ml/ research-only foundation; synthetic E2E
+  lifecycle test with a no-network guard; 8 knowledge topics with metadata. 934 tests pass (904 + 30 skipped without a
+  test DB), ruff/format/mypy clean, pip-audit clean. Docs: workspace docs/FINAL_PLATFORM_COMPLETION_REPORT.md.
 ## Next
+- Milestone E decisions (docs/FINAL_PLATFORM_COMPLETION_REPORT.md): re-backtest fund_results_day versions (timing fix);
+  supply corporate-action and index/F&O membership files (manual, official); make `fundamentals-history --stage` the
+  default; run `md dataset snapshot` before the first bulk run on E code (the 5-day refetch replaces part-day bars).
+- Milestones M1/B/C/D: merge/deploy (user decision). After a deliberate event change:
+  `UPDATE_CONTRACTS=1 pytest tests/advisor/test_ui_events.py tests/sim/test_paper_events.py` and copy the fixtures to the frontend.
+- D decisions pending (docs/MILESTONE_D_REPORT.md §11): freshness policy on/off, fund_results_day lag (FD-6, lifecycle),
+  check the 18 tiny daily series and 4 suspected corporate actions, universe export for replay, bar vintages.
+- FD-3 repair (needs approval): re-fetch fundamentals-history, re-audit, re-backtest the fundamental strategies.
+- FD-4: decide whether to turn the 550-day fundamentals staleness cut-off on by default (changes backtests).
+- F-17: confirm against NSE circular FA73061 or a contract note (docs/HISTORICAL_COSTS.md §5).
+- M1: after merge run `alembic upgrade head` (0007, 0008); F-17 exchange-rate check against a contract note.
 - Knowledge task: dated Indian charges before 2020-07 (longer backtests, long-term Gate 4).
 - Let the nightly bulk finish (daily, then 1m); then check Saturday's research reports in Paper Trading.
 - Daily bulk run of 2026-12-07 was stopped by low memory (machine 6.7 GB); it resumes nightly.

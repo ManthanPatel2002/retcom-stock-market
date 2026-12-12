@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from retcom_market.advisor import db, store
 from retcom_market.advisor import perf as pf
-from retcom_market.advisor.models import Candidate, RecommendationIn
+from retcom_market.advisor.models import Candidate, RecommendationIn, Timeframe
 from retcom_market.advisor.risk import RiskConfig
 from retcom_market.advisor.rules import Rules
 from retcom_market.agents import consensus as cons
@@ -208,10 +208,19 @@ def _latest_reports(s: Session, run_id: str) -> dict[str, dict[str, Any]]:
     return {canonical(r.agent): r.report for r in rows}
 
 
+def _run_regime(s: Session, run_id: str, now: datetime) -> store.RegimeChoice | None:
+    """The regime shown to agents and recorded on decisions: the same rule as submit
+    (``store.select_regime``) at the daily-bar limit; submit re-checks per timeframe."""
+    from retcom_market.advisor.risk import load_risk_config
+
+    return store.try_regime(s, run_id, Timeframe.SWING, now, load_risk_config())
+
+
 def context(s: Session, run_id: str) -> dict[str, Any]:
     if s.get(db.Run, run_id) is None:
         raise LookupError("unknown run")
-    reg = store.latest_snapshot(s, "regime", run_id) or store.latest_snapshot(s, "regime")
+    choice = _run_regime(s, run_id, db.now_utc())
+    reg = choice.snap if choice else None
     news = store.latest_snapshot(s, "news_check", run_id)
     reports = _latest_reports(s, run_id)
     support = {
@@ -228,6 +237,7 @@ def context(s: Session, run_id: str) -> dict[str, Any]:
         "run_id": run_id,
         "regime": reg.payload if reg else None,
         "regime_snapshot": reg.id if reg else None,
+        "regime_provenance": choice.provenance() if choice else None,
         "event_mode": str(news.payload.get("event_mode", "normal")) if news else "unknown",
         "news_snapshot": news.id if news else None,
         "support": support,
@@ -318,12 +328,20 @@ def _reviews_and_views(
     return reviews, views
 
 
-def _regime_ok(s: Session, run_id: str, strategy_id: str) -> bool:
-    reg = store.latest_snapshot(s, "regime", run_id) or store.latest_snapshot(s, "regime")
-    if reg is None:
+def _regime_ok(
+    s: Session, run_id: str, row: db.AgentCandidate, now: datetime, rcfg: RiskConfig
+) -> bool:
+    """Regime fit under the submit rule for the candidate's own timeframe (missing, stale or
+    future-dated regime: not ok)."""
+    try:
+        tf = Timeframe(str(row.candidate.get("timeframe", "")))
+    except ValueError:
         return False
-    style = store.STRATEGY_STYLE.get(strategy_id)
-    return bool(style) and reg.payload.get("allowed_styles", {}).get(style, "no") != "no"
+    choice = store.try_regime(s, run_id, tf, now, rcfg)
+    style = store.STRATEGY_STYLE.get(row.strategy_id)
+    if choice is None or not style:
+        return False
+    return bool(choice.snap.payload.get("allowed_styles", {}).get(style, "no") != "no")
 
 
 def run_consensus(
@@ -333,7 +351,10 @@ def run_consensus(
     cfg: cons.Config | None = None,
 ) -> list[db.Decision]:
     """Score every symbol x horizon of the run; replaces this run's earlier proposed decisions."""
+    from retcom_market.advisor.risk import load_risk_config
+
     cfg = cfg or cons.load_config()
+    rcfg, now = load_risk_config(), db.now_utc()
     rows = [r for r in candidates(s, run_id) if r.status == "open"]
     news = store.latest_snapshot(s, "news_check", run_id)
     mode = str(news.payload.get("event_mode", "normal")) if news else "normal"
@@ -351,7 +372,7 @@ def run_consensus(
             overnight_short_ok=not (
                 r.instrument_kind == "equity" and r.side == "sell" and r.horizon != "intraday"
             ),
-            regime_ok=_regime_ok(s, run_id, r.strategy_id),
+            regime_ok=_regime_ok(s, run_id, r, now, rcfg),
         )
         for r in rows
     ]
@@ -472,8 +493,8 @@ def submit(
     """Publish proposed decisions (leader book) and file every kept candidate in its agent's own
     paper book. ``drops``: decision id -> reason (the leader may drop, never add)."""
     drops = dict(drops or {})
-    reg = store.latest_snapshot(s, "regime", run_id) or store.latest_snapshot(s, "regime")
-    reg_payload = reg.payload if reg else {}
+    choice = store.try_regime(s, run_id, Timeframe.SWING, now, cfg)
+    reg_payload = choice.snap.payload if choice else {}
     reports = _latest_reports(s, run_id)
     evidence = {
         str(c["candidate_id"]): [str(x) for x in c.get("evidence", [])][:3]
@@ -518,6 +539,7 @@ def submit(
                 rules,
                 now,
                 owner,
+                source="agents.consensus",
             )
         except (ValueError, LookupError) as e:
             summary["errors"].append(f"{d.symbol}: {str(e)[:160]}")
@@ -556,6 +578,7 @@ def submit(
                     rules,
                     now,
                     owner,
+                    source="agents.consensus",
                 )
             except (ValueError, LookupError) as e:
                 summary["errors"].append(f"{row.symbol} ({row.agent}): {str(e)[:160]}")

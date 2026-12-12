@@ -6,6 +6,9 @@ risk_per_trade_pct = "0.5"
 max_open_risk_pct = "5"
 daily_loss_stop_pct = "2"
 intraday_daily_loss_stop_pct = "1.5"
+# Daily loss = realized today + open trades' loss at their last mark incl. charges (gains never
+# offset). A mark older than this many hours counts as a full stop-out (M1 2026-12-12) [Strategy].
+mark_max_age_hours = 96
 weekly_loss_half_size_pct = "4"
 sector_open_risk_pct = "3"
 max_position_pct = "15"
@@ -18,6 +21,25 @@ max_impact_cost_pct = "0.5"
 stop_min_atr = "0.5"
 stop_max_atr = "3"
 phase = "paper"
+
+# Freshness: a candidate built on market data older than this is refused (Milestone B, 2026-12-12)
+# [Strategy]. 96 h = the previous fixed limit (covers a weekend + holiday for daily-bar styles).
+[max_data_age_hours]
+intraday = 2
+swing = 96
+long_term = 96
+weekly_expiry = 96
+
+# Regime freshness (Milestone C, P-7, 2026-12-12) [Strategy]. The regime is built from daily
+# bars, so its age is the age of its fetch. Intraday: 8 h AND the same IST session (a
+# pre-market snapshot is valid until the close, never the next day). Daily-bar styles: 96 h,
+# the same limit as max_data_age_hours. Same-run snapshot first; another run's only if it
+# passes the same checks, and the record names it (docs/REGIME_FRESHNESS.md).
+[max_regime_age_hours]
+intraday = 8
+swing = 96
+long_term = 96
+weekly_expiry = 96
 
 [min_reward_risk]
 # knowledge/20-recommendation-playbooks/recommendation-framework.md#3

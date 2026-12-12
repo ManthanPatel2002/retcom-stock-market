@@ -1,7 +1,10 @@
-"""Dated rules table: charges, broker fees, lot sizes, expiry days, sessions, holidays.
+"""Dated advisor rules: lot sizes, expiry days, sessions, holidays, repo-rate changes.
 
 Values come from ``defaults/rules.toml`` (each row cites its knowledge file). Lookups are
 point-in-time: the row with the latest ``effective_from`` on or before the trade date wins.
+
+Charges and broker fees are NOT here: the single source is the simulator's dated rules
+(``sim/defaults/paper_rules.toml``), reached through ``Rules.sim`` and used by ``advisor.costs``.
 """
 
 from __future__ import annotations
@@ -14,46 +17,14 @@ from importlib import resources
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
-Rate = Annotated[Decimal, Field(ge=0, le=Decimal("0.1"))]
-Rupees = Annotated[Decimal, Field(ge=0, le=Decimal("1000"))]
+from retcom_market.sim.rules import SimRules
+from retcom_market.sim.rules import load_rules as load_sim_rules
 
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class Charges(_Strict):
-    effective_from: date
-    source: str
-    stt_delivery_buy: Rate
-    stt_delivery_sell: Rate
-    stt_intraday_sell: Rate
-    stt_futures_sell: Rate
-    stt_options_sell_premium: Rate
-    stamp_delivery_buy: Rate
-    stamp_intraday_buy: Rate
-    stamp_futures_buy: Rate
-    stamp_options_buy: Rate
-    exch_equity: Rate
-    exch_futures: Rate
-    exch_options_premium: Rate
-    sebi_per_crore: Rupees
-    gst: Annotated[Decimal, Field(ge=0, le=Decimal("0.5"))]
-
-
-class BrokerFees(_Strict):
-    key: str
-    effective_from: date
-    source: str
-    delivery_flat: Rupees
-    delivery_pct: Rate
-    intraday_flat: Rupees
-    intraday_pct: Rate
-    fno_flat: Rupees
-    dp_per_sell_scrip: Rupees
-    verify: bool = False
 
 
 class Lot(_Strict):
@@ -91,13 +62,19 @@ class RepoChange(_Strict):
 
 
 class Rules(_Strict):
-    charges: tuple[Charges, ...]
-    brokers: tuple[BrokerFees, ...]
     lots: tuple[Lot, ...]
     expiry: tuple[Expiry, ...]
     sessions: Sessions
     holidays: Holidays
     repo_changes: tuple[RepoChange, ...] = ()
+    _sim: SimRules | None = PrivateAttr(default=None)
+
+    @property
+    def sim(self) -> SimRules:
+        """Charges, broker fees and fill parameters: the paper engine's dated rules (one source)."""
+        if self._sim is None:
+            self._sim = load_sim_rules()
+        return self._sim
 
     def macro_regime(self, day: date) -> str:
         recent = [r for r in self.repo_changes if day - timedelta(days=183) <= r.date <= day]
@@ -106,13 +83,6 @@ class Rules(_Strict):
         if any(r.change_bp > 0 for r in recent):
             return "tightening"
         return "easing" if any(r.change_bp < 0 for r in recent) else "neutral"
-
-    def charges_on(self, day: date) -> Charges:
-        return _latest([c for c in self.charges if c.effective_from <= day], "charges", day)
-
-    def broker_on(self, key: str, day: date) -> BrokerFees:
-        rows = [b for b in self.brokers if b.key == key and b.effective_from <= day]
-        return _latest(rows, f"broker {key}", day)
 
     def lot_size(self, symbol: str, day: date) -> int:
         rows = [x for x in self.lots if x.symbol == symbol.upper() and x.effective_from <= day]
@@ -151,19 +121,21 @@ class RuleNotFoundError(LookupError):
     pass
 
 
-def _latest[T: Charges | BrokerFees | Lot | Expiry](rows: list[T], what: str, day: date) -> T:
+def _latest[T: Lot | Expiry](rows: list[T], what: str, day: date) -> T:
     if not rows:
         raise RuleNotFoundError(f"no {what} rule effective on {day.isoformat()}")
     return max(rows, key=lambda r: r.effective_from)
 
 
-def load_rules(path: Path | None = None) -> Rules:
+def load_rules(path: Path | None = None, sim: SimRules | None = None) -> Rules:
     raw = (
         path.read_text(encoding="utf-8")
         if path
         else resources.files("retcom_market.advisor").joinpath("defaults/rules.toml").read_text()
     )
-    return Rules.model_validate(tomllib.loads(raw))
+    rules = Rules.model_validate(tomllib.loads(raw))
+    rules._sim = sim
+    return rules
 
 
 @lru_cache

@@ -7,16 +7,18 @@ Loaded from ``defaults/paper_rules.toml``. Point-in-time lookups: the row with t
 
 from __future__ import annotations
 
+import hashlib
 import tomllib
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from functools import lru_cache
 from importlib import resources
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from retcom_market.sim.types import Exchange
 
@@ -112,6 +114,16 @@ class Session(_Strict):
     mis_no_new_after: datetime
 
 
+class RiskResponse(_Strict):
+    """What the engine does when an account's daily loss limit is hit. New entries are always
+    blocked for the rest of the session; that part is not configurable."""
+
+    cancel_pending_entries_on_daily_loss: bool = True
+    # Auto square-off on a daily-loss breach is refused until a liquidation policy is documented
+    # and tested (M1 brief §5.5). Only ``false`` loads.
+    square_off_on_daily_loss: Literal[False] = False
+
+
 class SimRules(_Strict):
     charges: tuple[ChargeRow, ...]
     common: Common
@@ -120,6 +132,16 @@ class SimRules(_Strict):
     holidays: Holidays
     margin: MarginParams
     fills: FillParams
+    risk: RiskResponse = RiskResponse()
+    _version: str = PrivateAttr(default="unversioned")
+
+    @property
+    def version(self) -> str:
+        """Content hash of the rules file these rules were loaded from (``sha256:<12 hex>``).
+
+        Recorded with every backtest and paper result, so a result can be traced to the exact
+        charges, sessions and fill parameters that produced it."""
+        return self._version
 
     def charge_row(self, key: str, day: date) -> ChargeRow:
         return _latest([r for r in self.charges if r.key == key], f"charges[{key}]", day)
@@ -202,4 +224,32 @@ def load_rules(path: str | None = None) -> SimRules:
         )
     else:
         raw = Path(path).read_bytes()
-    return SimRules.model_validate(tomllib.loads(raw.decode("utf-8")))
+    rules = SimRules.model_validate(tomllib.loads(raw.decode("utf-8")))
+    rules._version = "sha256:" + hashlib.sha256(raw).hexdigest()[:12]
+    return rules
+
+
+# The exchange transaction charge rows apply from 2020-07-01 at the total documented from
+# 2024-10-01 (secondary sources; the NSE circulars, FA73061 included, were not read). Before that
+# date NSE used turnover slabs that are not encoded (docs/HISTORICAL_COSTS.md, F-17).
+EXCHANGE_CHARGE_RATE_FROM = date(2024, 10, 1)
+
+
+def cost_basis(days: Iterable[date]) -> dict[str, object]:
+    """Disclosure stored with every backtest report: how many trades were costed with today's
+    exchange-charge rate for a period before that rate was documented."""
+    early = sum(1 for d in days if d < EXCHANGE_CHARGE_RATE_FROM)
+    return {
+        "exchange_charge_rate_from": EXCHANGE_CHARGE_RATE_FROM.isoformat(),
+        "trades_before_rate_date": early,
+        "approximate": early > 0,
+        "status": "documented assumption, not verified against the primary NSE circulars",
+        "evidence_needed": "NSE transaction-charge circulars 2020-2024 and NSE/FA/73061",
+    }
+
+
+def provenance(rules: SimRules | None = None) -> dict[str, str]:
+    """Which simulator code and which rules file produced a result (stored with every report)."""
+    from retcom_market.sim import SIM_VERSION
+
+    return {"sim_version": SIM_VERSION, "rules_version": (rules or load_rules()).version}

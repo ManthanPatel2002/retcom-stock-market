@@ -91,8 +91,9 @@ class Event:
 class AccountLimits:
     max_order_value: Decimal | None = None
     max_open_orders: int = 200
-    daily_loss_limit: Decimal | None = None  # positive rupees; breach -> kill switch
-    kill_switch: bool = False
+    daily_loss_limit: Decimal | None = None  # positive rupees; breach -> no new entries today
+    kill_switch: bool = False  # manual: blocks every non-AUTO order until switched off
+    loss_breached_at: datetime | None = None  # daily loss limit hit this session (reset at SOD)
 
 
 @dataclass
@@ -189,6 +190,15 @@ class Engine:
         lim = self.limits.get(req.account_id, AccountLimits())
         if lim.kill_switch and not req.tag.startswith("AUTO"):
             raise OrderError("trading disabled for this account (kill switch)")
+        if (
+            lim.loss_breached_at is not None
+            and not req.tag.startswith("AUTO")
+            and not self._is_exit(acc, inst, req.side, req.product, req.qty)
+        ):
+            raise OrderError(
+                "daily loss limit reached: new entries are blocked until the next session "
+                "(orders that reduce a position are still allowed)"
+            )
         if req.qty <= 0:
             raise OrderError("quantity must be positive")
         if inst.is_derivative and req.qty % inst.lot_size:
@@ -368,12 +378,24 @@ class Engine:
 
     @staticmethod
     def _reduces_only(acc: Account, inst: Instrument, req: OrderRequest) -> bool:
-        p = acc.positions.get((inst.token, req.product))
+        return Engine._shrinks(acc, inst.token, req.product, req.side, req.qty)
+
+    @staticmethod
+    def _shrinks(acc: Account, token: str, product: Product, side: Side, qty: int) -> bool:
+        p = acc.positions.get((token, product))
         if p is None or p.qty == 0:
             return False
-        return (p.qty > 0 and req.side is Side.SELL and req.qty <= p.qty) or (
-            p.qty < 0 and req.side is Side.BUY and req.qty <= -p.qty
+        return (p.qty > 0 and side is Side.SELL and qty <= p.qty) or (
+            p.qty < 0 and side is Side.BUY and qty <= -p.qty
         )
+
+    @staticmethod
+    def _is_exit(acc: Account, inst: Instrument, side: Side, product: Product, qty: int) -> bool:
+        """The order only shrinks an open position or a delivery holding: it never opens or adds."""
+        if inst.kind is Kind.EQ and product is Product.CNC and side is Side.SELL:
+            h = acc.holdings.get(inst.token)
+            return h is not None and 0 < qty <= h.qty
+        return Engine._shrinks(acc, inst.token, product, side, qty)
 
     # ================================================================ orders
     def place(self, req: OrderRequest, now: datetime) -> Order:
@@ -1030,18 +1052,15 @@ class Engine:
 
     def _rms_check(self, now: datetime) -> None:
         """Broker-style RMS: if losses consume the margin (available < 0 and MTM loss >= threshold
-        x margin), square off derivative and MIS positions. Also daily-loss kill switch."""
+        x margin), square off derivative and MIS positions. Also the daily loss limit."""
         prices = self.prices()
         for acc in self.accounts.values():
             lim = self.limits.get(acc.id, AccountLimits())
-            if lim.daily_loss_limit is not None:
+            if lim.daily_loss_limit is not None and lim.loss_breached_at is None:
                 eq = self.equity(acc.id)
                 start = self._day_start_equity.get(acc.id, eq)
-                if start - eq >= lim.daily_loss_limit and not lim.kill_switch:
-                    lim.kill_switch = True
-                    self._emit(
-                        "alert", now, acc.id, {"type": "daily_loss_limit", "equity": str(eq)}
-                    )
+                if start - eq >= lim.daily_loss_limit:
+                    self._daily_loss_breach(acc, lim, start, eq, now)
             if acc.margin_used <= 0:
                 continue
             mtm = acc.margin_style_mtm(self.instruments, prices)
@@ -1054,6 +1073,49 @@ class Engine:
                 for (tok, prod), p in list(acc.positions.items()):
                     if p.qty and prod is not Product.CNC:
                         self.close_position(acc.id, tok, prod, now, tag="AUTO_RMS")
+
+    def _daily_loss_breach(
+        self, acc: Account, lim: AccountLimits, start: Decimal, eq: Decimal, now: datetime
+    ) -> None:
+        """Daily loss = session-start equity - equity now. Equity is cash + MTM, so the loss covers
+        realized P&L, unrealized P&L and every charge already debited.
+
+        Response (rules ``[risk]``; knowledge 16-risk-and-portfolio/risk-of-ruin-and-drawdown-
+        control.md "no new trades today"): block new entries for the rest of the session, cancel
+        pending entry orders, keep exits (stops, targets, sells of holdings) working, alert. Open
+        positions are never squared off here: there is no documented, tested liquidation policy.
+        """
+        lim.loss_breached_at = now
+        cancelled: list[str] = []
+        if self.rules.risk.cancel_pending_entries_on_daily_loss:
+            for o in list(self.orders.values()):
+                if (
+                    o.account_id != acc.id
+                    or o.status.is_final
+                    or o.oco_group
+                    or o.parent_id
+                    or o.tag.startswith("AUTO")
+                ):
+                    continue
+                inst = self.instruments[o.token]
+                if self._is_exit(acc, inst, o.side, o.product, o.remaining):
+                    continue
+                self.cancel(o.id, now, reason="daily loss limit reached: pending entry cancelled")
+                cancelled.append(o.id)
+        self._emit(
+            "alert",
+            now,
+            acc.id,
+            {
+                "type": "daily_loss_limit",
+                "equity": str(eq),
+                "day_start_equity": str(start),
+                "loss": str(start - eq),
+                "limit": str(lim.daily_loss_limit),
+                "response": "block_new_entries" + (",cancel_pending_entries" if cancelled else ""),
+                "cancelled": ",".join(cancelled),
+            },
+        )
 
     def equity(self, account_id: str) -> Decimal:
         """Cash + market value of premium-style holdings/positions + unsettled margin-style MTM."""
@@ -1090,8 +1152,7 @@ class Engine:
             acc.dp_charged = {k for k in acc.dp_charged if k[1] >= now.astimezone(IST).date()}
             self._day_start_equity[acc.id] = self.equity(acc.id)
         for lim in self.limits.values():
-            if lim.daily_loss_limit is not None:
-                lim.kill_switch = False
+            lim.loss_breached_at = None  # new session; a manual kill switch stays on
 
     def position(self, account_id: str, token: str, product: Product) -> Position | None:
         return self.accounts[account_id].positions.get((token, product))

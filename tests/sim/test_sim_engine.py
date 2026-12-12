@@ -258,15 +258,79 @@ def test_option_premium_cash_flow(eng: Engine, feed: Feed) -> None:
     assert eng.accounts["A"].margin_used == 0
 
 
-def test_daily_loss_kill_switch(eng: Engine, feed: Feed, rules: SimRules) -> None:
+def _breach(eng: Engine, feed: Feed) -> None:
     eng.limits["A"] = AccountLimits(daily_loss_limit=D("1000"))
     feed("2885", "1000", at(10, 0), "999.95", "1000.05")
-    eng.place(req(qty=100), at(10, 0))
-    feed("2885", "980", at(10, 5), "979.95", "980.05")
+    eng.place(req(qty=100), at(10, 0))  # long 100 MIS
+    eng.place(req(qty=10, order_type=OrderType.LIMIT, price=D("950")), at(10, 0))  # pending entry
+    eng.place(req(side=Side.SELL, qty=100, order_type=OrderType.LIMIT, price=D("1100")), at(10, 0))
+    eng.drain_events()
+    feed("2885", "990.5", at(10, 5), "990.45", "990.55")
     eng.on_time(at(10, 5))
-    assert eng.limits["A"].kill_switch
+
+
+def test_daily_loss_counts_unrealized_and_charges(eng: Engine, feed: Feed) -> None:
+    _breach(eng, feed)
+    # price loss alone is 100 x 9.5 = 950 < 1000: the charges already paid push it over the limit
+    lim = eng.limits["A"]
+    assert lim.loss_breached_at == at(10, 5) and not lim.kill_switch
+    (al,) = [e for e in eng.drain_events() if e.kind == "alert"]
+    assert al.data["type"] == "daily_loss_limit"
+    assert D(al.data["loss"]) >= D("1000") and D(al.data["loss"]) < D("1100")
+    assert al.data["day_start_equity"] == "500000"
+    assert al.data["response"] == "block_new_entries,cancel_pending_entries"
+
+
+def test_daily_loss_blocks_entries_cancels_pending_keeps_exits(eng: Engine, feed: Feed) -> None:
+    _breach(eng, feed)
+    by_px = {o.price: o for o in eng.orders.values() if o.price is not None}
+    assert by_px[D("950")].status is OrderStatus.CANCELLED  # pending entry cancelled
+    assert by_px[D("1100")].status is OrderStatus.OPEN  # exit (target) still working
     o = eng.place(req(qty=1), at(10, 6))
-    assert o.status is OrderStatus.REJECTED and "kill switch" in o.reject_reason
+    assert o.status is OrderStatus.REJECTED and "daily loss limit" in o.reject_reason
+    short = eng.place(req(side=Side.SELL, qty=500), at(10, 6))  # would flip to a new short
+    assert short.status is OrderStatus.REJECTED
+    out = eng.place(req(side=Side.SELL, qty=40), at(10, 6))  # reduces the long: allowed
+    assert out.status is not OrderStatus.REJECTED
+    feed("2885", "990.5", at(10, 7), "990.45", "990.55")
+    assert out.status is OrderStatus.FILLED
+    assert eng.position("A", "2885", Product.MIS).qty == 60  # nothing squared off automatically
+
+
+def test_daily_loss_resets_next_session_but_manual_kill_switch_stays(
+    eng: Engine, feed: Feed
+) -> None:
+    _breach(eng, feed)
+    eng.limits["A"].kill_switch = True  # user switched trading off by hand
+    eng.start_of_day(at(9, 0) + timedelta(days=1))
+    lim = eng.limits["A"]
+    assert lim.loss_breached_at is None and lim.kill_switch
+
+
+def test_daily_loss_breach_survives_snapshot(eng: Engine, feed: Feed, rules: SimRules) -> None:
+    import json
+
+    from retcom_market.sim import snapshot
+
+    _breach(eng, feed)
+    e2 = Engine(rules)
+    snapshot.restore(e2, json.loads(json.dumps(snapshot.dump(eng))))
+    assert e2.limits["A"].loss_breached_at == at(10, 5)
+    old = snapshot.dump(eng)
+    del old["limits"]["A"]["loss_breached_at"]  # snapshot from before M1
+    e3 = Engine(rules)
+    snapshot.restore(e3, json.loads(json.dumps(old)))
+    assert e3.limits["A"].loss_breached_at is None
+
+
+def test_rules_refuse_auto_square_off_on_daily_loss(rules: SimRules) -> None:
+    from pydantic import ValidationError
+
+    from retcom_market.sim.rules import RiskResponse
+
+    assert rules.risk.square_off_on_daily_loss is False
+    with pytest.raises(ValidationError):
+        RiskResponse.model_validate({"square_off_on_daily_loss": True})
 
 
 def test_bar_mode_backtest(eng: Engine) -> None:

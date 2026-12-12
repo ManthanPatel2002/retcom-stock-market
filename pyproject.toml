@@ -47,6 +47,7 @@ where = ["src"]
 "retcom_market.news" = ["defaults/*.toml", "defaults/*.csv"]
 "retcom_market.advisor" = ["defaults/*.toml"]
 "retcom_market.sim" = ["defaults/*.toml"]
+"retcom_market.fundamentals" = ["defaults/*.toml"]
 "retcom_market" = ["py.typed"]
 
 [tool.pytest.ini_options]

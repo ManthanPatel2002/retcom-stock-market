@@ -14,19 +14,21 @@ from __future__ import annotations
 
 import bisect
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, Literal, overload
 from zoneinfo import ZoneInfo
 
 from retcom_market.advisor.indicators import Bar
-from retcom_market.advisor.paper import PaperInput, PaperResult, simulate
+from retcom_market.advisor.paper import LiquidityCap, PaperInput, PaperResult, simulate
 from retcom_market.advisor.rules import Rules
 from retcom_market.backtest.walkforward import HoldoutLock, Mode
+from retcom_market.fundamentals import pit
 from retcom_market.strategies import factors as fx
 from retcom_market.strategies import synth
 from retcom_market.strategies.base import Context, Params, Signal, Strategy, check_params
+from retcom_market.strategies.universe import UniverseHistory
 
 IST = ZoneInfo("Asia/Kolkata")
 HOLDOUT_START = date(2024, 12, 1)  # strategies/PLAN.md "LOCKED HOLDOUT"
@@ -75,7 +77,25 @@ class Dataset:
     lots: Mapping[str, int] = field(default_factory=dict)  # option lot size per underlying
     fundamentals_mode: Literal["require", "ignore"] = "require"
     news_mode: Literal["live", "proxy"] = "proxy"
+    # identity of the fundamentals file (sha256, schema, fetched_at, legacy policy): lineage
+    fundamentals_meta: Mapping[str, Any] = field(default_factory=dict)
+    fundamentals_max_age_days: int | None = None  # None: no staleness cut-off (pre-C behaviour)
+    # lineage (Milestone D): the universe as (name, exchange, token, is_index), where it came
+    # from, and bars the loader skipped as invalid (counted, never silently lost)
+    universe: Sequence[tuple[str, str, str, bool]] = ()
+    universe_source: str = "unknown"
+    load_issues: Mapping[str, Mapping[str, int]] = field(default_factory=dict)
+    # Milestone E: point-in-time membership (strategies/universe.py). On a covered day only
+    # members are offered to the strategy; uncovered days use every loaded stock (counted).
+    membership: UniverseHistory | None = None
     _days: dict[str, list[date]] = field(default_factory=dict, repr=False)
+
+    def offered(self, d: date) -> list[str]:
+        """Stocks a strategy may consider on ``d`` (open trades are managed regardless)."""
+        if self.membership is None or not self.membership.covered(d):
+            return list(self.daily)
+        members = self.membership.on(d)
+        return [s for s in self.daily if s in members]
 
     def days_of(self, sym: str) -> list[date]:
         if sym not in self._days:
@@ -94,9 +114,9 @@ class Dataset:
         """Latest row per symbol already filed on ``d`` (lag rule applied by the loader)."""
         out: dict[str, Mapping[str, Any]] = {}
         for sym, rows in self.fundamentals.items():
-            ok = [r for r in rows if r["filed_on"] <= d]
-            if ok:
-                out[sym] = max(ok, key=lambda r: r["filed_on"])
+            row = pit.as_of(rows, d, self.fundamentals_max_age_days)
+            if row is not None:
+                out[sym] = row
         return out
 
 
@@ -136,16 +156,61 @@ class RunResult:
     signals: int = 0
     expired: int = 0
     skipped_busy: int = 0
+    # Liquidity cap counters summed over the run (empty without a cap; advisor/paper.py).
+    liquidity: dict[str, int] = field(default_factory=dict)
 
 
-def _paper(sig: Signal, created: datetime, valid_until: datetime, intraday: bool) -> PaperInput:
+@dataclass(frozen=True)
+class Execution:
+    """Optional realism for a backtest (Milestone E). Default = legacy: ``QTY`` units, no cap.
+    ``position_value``: rupees per trade, quantity = value // entry (at least 1), so a volume
+    cap means something; ``cap``: at most that share of each bar's volume fills."""
+
+    cap: LiquidityCap | None = None
+    position_value: Decimal | None = None
+
+    def __post_init__(self) -> None:
+        if self.position_value is not None and self.position_value <= 0:
+            raise ValueError("position_value must be > 0")
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "volume_cap": None
+            if self.cap is None
+            else {
+                "max_participation": str(self.cap.max_participation),
+                "on_short": self.cap.on_short,
+                "missing_volume": self.cap.missing_volume,
+                "forced_exits": "uncapped, counted as forced_over_cap",
+                "zero_volume_bar": "fills nothing (missing volume is read as 0)",
+            },
+            "position_value": None if self.position_value is None else str(self.position_value),
+            "quantity": "fixed" if self.position_value is None else "position_value // entry",
+            "fixed_quantity": QTY,
+        }
+
+
+LEGACY = Execution()
+
+
+def _paper(
+    sig: Signal,
+    created: datetime,
+    valid_until: datetime,
+    intraday: bool,
+    ex: Execution = LEGACY,
+) -> PaperInput:
+    qty = QTY
+    if ex.position_value is not None and sig.entry > 0:
+        qty = max(1, int(ex.position_value // sig.entry))
     return PaperInput(
         side=sig.side,
         entry_type=sig.entry_type,
         entry=sig.entry,
         stop=sig.stop,
         targets=sig.targets,
-        quantity=QTY,
+        quantity=qty,
+        liquidity=ex.cap,
         created_at=created,
         valid_until=valid_until,
         timeframe="intraday" if intraday else "swing",
@@ -170,6 +235,7 @@ def run(
     lock: HoldoutLock | None = None,
     mode: Mode = "research",
     calendar: str = "NIFTY",
+    execution: Execution = LEGACY,
 ) -> RunResult:
     """Run ``strat`` from ``start`` to ``end`` (IST dates, inclusive). One open trade per symbol."""
     p = check_params(strat, params or {})
@@ -187,7 +253,7 @@ def run(
             if busy_until.get(sig.symbol, datetime.min.replace(tzinfo=UTC)) >= decide:
                 out.skipped_busy += 1
                 continue
-            rec = _fill(strat, data, rules, sig, d, decide, intraday)
+            rec = _fill(strat, data, rules, sig, d, decide, intraday, execution, out.liquidity)
             if rec is None:
                 out.expired += 1
                 continue
@@ -200,7 +266,7 @@ def _context(strat: Strategy, data: Dataset, d: date, decide: datetime, intraday
     # Daily strategies decide after the close of ``d`` (bar d included). Intraday strategies
     # decide during ``d``: they see daily bars up to d-1 and today's 1m bars up to ``decide``.
     last = d if not intraday else d - timedelta(days=1)
-    bars = {s: data.upto(s, last) for s in data.daily}
+    bars = {s: data.upto(s, last) for s in data.offered(d)}
     index = {s: data.upto(s, last) for s in data.index}
 
     def minute(sym: str) -> Sequence[Bar]:
@@ -241,6 +307,8 @@ def _fill(
     d: date,
     decide: datetime,
     intraday: bool,
+    ex: Execution = LEGACY,
+    tally: dict[str, int] | None = None,
 ) -> TradeRecord | None:
     if intraday:
         path = [b for b in data.minute(sig.symbol, d) if b.ts >= decide]
@@ -252,10 +320,18 @@ def _fill(
         valid = decide + timedelta(days=sig.valid_days)
     if not path:
         return None
-    pi = _paper(sig, path[0].ts, valid, intraday)
+    pi = _paper(sig, path[0].ts, valid, intraday, ex)
+    counts = tally if tally is not None else {}
     if sig.legs:
-        return synth.option_trade(strat.id, sig, pi, path, data, rules, d)
+        if ex.cap is not None:  # the index path's volume says nothing about the option
+            counts["volume_unknown"] = counts.get("volume_unknown", 0) + 1
+            if ex.cap.missing_volume == "reject":
+                counts["rejected"] = counts.get("rejected", 0) + 1
+                return None
+        return synth.option_trade(strat.id, sig, replace(pi, liquidity=None), path, data, rules, d)
     res = simulate(pi, path, rules)
+    for k, v in res.liquidity.items():
+        counts[k] = counts.get(k, 0) + v
     if res.r_multiple is None or res.net_pnl is None or res.entry_at is None:
         return None
     return TradeRecord(

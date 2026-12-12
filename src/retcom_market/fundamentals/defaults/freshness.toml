@@ -1,0 +1,73 @@
+# Fundamentals freshness policy per metric category (Milestone D) - PROPOSED, NOT ACTIVE.
+# Nothing in scoring, backtests or live scans reads this file: it feeds the read-only audit
+# (`python -m retcom_market.strategies fundamentals-audit`). Turning any of it on needs the
+# user's approval and a code change in fundamentals/pit.py, because it changes old results.
+#
+# Ages count from the period end (how old the economic information is). Availability (when a
+# value became public) is a separate question, answered by `filed_on` and `filed_on_basis`.
+# Knowledge: 02-official-sources/sebi-overview.md (LODR: quarterly results within 45 days of the
+# quarter end, annual audited results within 60 days of the year end) [Fact].
+
+version = "fundamentals-freshness.v1"
+status = "proposed"
+
+[categories.annual_statements]
+fields = ["revenue_cr", "revenue_prev_cr", "pat_cr", "ebit_cr", "interest_cr", "eps"]
+reference = "period_end"
+max_age_days = 455
+basis = "next annual results are due 365 + 60 = 425 days after this period end; +30 days for late filers and the filing-date estimate [Strategy]"
+in_dataset = true
+
+[categories.balance_sheet]
+fields = ["equity_cr", "total_debt_cr", "shares_cr"]
+reference = "period_end"
+max_age_days = 455
+basis = "filed with the annual results (same deadline) [Strategy]"
+in_dataset = true
+
+[categories.cash_flow]
+fields = ["cfo_cr"]
+reference = "period_end"
+max_age_days = 455
+basis = "filed with the annual results (same deadline) [Strategy]"
+in_dataset = true
+
+[categories.quarterly_statements]
+fields = []
+reference = "period_end"
+max_age_days = 165
+basis = "next quarter's results are due 90 + 45 = 135 days after this quarter end; +30 days grace [Strategy]. No quarterly data in the dataset yet"
+in_dataset = false
+
+[categories.market_derived]
+fields = ["price", "market_cap_cr"]
+reference = "bar_date"
+max_age_days = 0
+basis = "valuation must use the decision day's own close (factor_v1 takes it from the bar); a row's stored price is never used in a backtest"
+in_dataset = false
+
+[categories.shareholding]
+fields = ["promoter_pct", "pledge_pct"]
+reference = "period_end"
+max_age_days = 120
+basis = "shareholding is filed quarterly; the exact LODR deadline is not in the knowledge base [Uncertain - verify before use]"
+in_dataset = false
+
+[categories.auditor]
+fields = ["auditor_qualified"]
+reference = "period_end"
+max_age_days = 455
+basis = "the audit report comes with the annual results [Strategy]"
+in_dataset = false
+
+[categories.corporate_actions]
+fields = []
+reference = "event_date"
+basis = "not stored for fundamentals or bars yet; prices rely on the vendor's back-adjustment"
+in_dataset = false
+
+[categories.identity]
+fields = ["symbol"]
+reference = "listing"
+basis = "symbol only (no ISIN, no rename history); the instrument master is refreshed daily by md"
+in_dataset = true

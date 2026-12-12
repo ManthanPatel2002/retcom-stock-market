@@ -368,7 +368,9 @@ def _lt_signal(ctx: Context, sym: str, p: Params, why: tuple[str, ...]) -> Signa
 
 # ── Fundamental Trader ──────────────────────────────────────────────────────────────────────
 class FundResultsDay:
-    """Intraday on the first session after a results filing (time unknown → D+1): trade the
+    """Intraday on the first session after a results filing (time unknown → D+1; the loader's
+    ``filed_on`` is already that usable-from day, so this is the first session on or after
+    ``filed_on``. Milestone E fixed a one-session delay here): trade the
     15-min opening-range breakout in the direction of the surprise — long only when revenue grew
     ≥ ``g_min``% with no red flags, short only when the company is loss-making or flagged."""
 
@@ -390,8 +392,9 @@ class FundResultsDay:
         def keep(sym: str, bars: Sequence[Bar]) -> tuple[bool, str, int]:
             row = ctx.fundamentals.get(sym)
             filed = row.get("filed_on") if row is not None else None
-            # today is the first session after the filing (weekend/holiday filings included)
-            if row is None or filed is None or not fx.ist_day(bars[-1]) <= filed < ctx.day:
+            # today is the first session on or after the usable-from day (weekend/holiday
+            # filings included): the last completed session is before it
+            if row is None or filed is None or not fx.ist_day(bars[-1]) < filed <= ctx.day:
                 return False, "", 0
             g, flags = growth_pct(row), fx.red_flags(row)
             if flags:

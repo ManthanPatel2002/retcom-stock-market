@@ -1,0 +1,48 @@
+[
+  {
+    "ch": "ui:agent",
+    "data": {
+      "at": "2026-12-07T14:00:00+00:00",
+      "kind": "run_running",
+      "run_id": "run-0001",
+      "schema_version": "ui-event.v1",
+      "text": "eod run started",
+      "type": "run"
+    }
+  },
+  {
+    "ch": "ui:recs",
+    "data": {
+      "at": "2026-12-07T14:00:01+00:00",
+      "confidence": "58.0",
+      "kind": "rec_proposed",
+      "rec_id": "rec-0001",
+      "schema_version": "ui-event.v1",
+      "side": "BUY",
+      "symbol": "ABC",
+      "type": "rec"
+    }
+  },
+  {
+    "ch": "ui:agent",
+    "data": {
+      "at": "2026-12-07T14:00:02+00:00",
+      "kind": "veto",
+      "schema_version": "ui-event.v1",
+      "symbol": "ABC",
+      "text": "Risk guard blocked: STOP_DISTANCE_OUT_OF_ATR_BAND, REWARD_RISK_BELOW_MIN, ALREADY_OPEN_IN_SYMBOL",
+      "type": "veto"
+    }
+  },
+  {
+    "ch": "ui:agent",
+    "data": {
+      "at": "2026-12-07T14:00:03+00:00",
+      "kind": "run_ok",
+      "run_id": "run-0001",
+      "schema_version": "ui-event.v1",
+      "text": "eod run ok",
+      "type": "run"
+    }
+  }
+]

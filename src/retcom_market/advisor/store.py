@@ -10,26 +10,35 @@ import json
 import logging
 import secrets
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from retcom_market import fundamentals as fe
 from retcom_market.advisor import confidence as conf
 from retcom_market.advisor import db, notify
 from retcom_market.advisor import perf as pf
-from retcom_market.advisor.models import AgentReport, RecommendationIn, Timeframe, utc_now
+from retcom_market.advisor.models import (
+    AgentReport,
+    RecommendationIn,
+    Timeframe,
+    instrument_id,
+    utc_now,
+)
 from retcom_market.advisor.regime import Fit, fit_value
 from retcom_market.advisor.risk import OpenRisk, PortfolioState, RiskConfig, evaluate
 from retcom_market.advisor.rules import Rules
 from retcom_market.advisor.settings import PROJECT_ROOT, get_settings
-from retcom_market.agents.registry import canonical
+from retcom_market.agents.lineage import agent_lineage
+from retcom_market.agents.registry import LEADER, canonical
+from retcom_market.sim import SIM_VERSION
 
 log = logging.getLogger("retcom.advisor")
 IST = ZoneInfo("Asia/Kolkata")
@@ -152,6 +161,84 @@ def latest_snapshot(s: Session, kind: str, run_id: str | None = None) -> db.Snap
     return s.scalars(q.order_by(db.Snapshot.created_at.desc()).limit(1)).first()
 
 
+FUTURE_TOLERANCE = timedelta(minutes=5)  # clock skew allowed on snapshot and candidate times
+REGIME_REQUIRED = ("trend", "allowed_styles")
+
+
+@dataclass(frozen=True)
+class RegimeChoice:
+    """The regime snapshot a recommendation was judged on, and why it was allowed (P-7)."""
+
+    snap: db.Snapshot
+    source: Literal["same_run", "other_run"]
+    age_s: int
+    max_age_hours: int
+
+    def provenance(self) -> dict[str, Any]:
+        return {
+            "snapshot_id": self.snap.id,
+            "source": self.source,
+            "run_id": self.snap.run_id,
+            "as_of": self.snap.as_of.astimezone(UTC).isoformat(),
+            "bar_date": (self.snap.payload or {}).get("nifty_bar_date"),
+            "age_s": self.age_s,
+            "max_age_hours": self.max_age_hours,
+            "checksum": self.snap.checksum,
+        }
+
+
+def regime_problem(
+    snap: db.Snapshot, timeframe: Timeframe, now: datetime, cfg: RiskConfig
+) -> str | None:
+    """Why ``snap`` cannot back a ``timeframe`` decision at ``now`` (None: it can)."""
+    p = snap.payload or {}
+    if any(k not in p for k in REGIME_REQUIRED) or not isinstance(p["allowed_styles"], dict):
+        return "is incomplete (needs trend and allowed_styles)"
+    if not p["allowed_styles"]:
+        return "is incomplete (no allowed styles)"
+    if p.get("trend") == "unknown" and p.get("vol", "unknown") == "unknown":
+        return "has no market data (trend and volatility unknown): missing, not neutral"
+    if snap.as_of > now + FUTURE_TOLERANCE:
+        return "is dated in the future"
+    limit = cfg.max_regime_age_hours[timeframe]
+    if now - snap.as_of > timedelta(hours=limit):
+        return f"is older than {limit} h for {timeframe.value} (stale)"
+    if (
+        timeframe is Timeframe.INTRADAY
+        and snap.as_of.astimezone(IST).date() != now.astimezone(IST).date()
+    ):
+        return "is from another session (intraday needs today's regime)"
+    return None
+
+
+def select_regime(
+    s: Session, run_id: str, timeframe: Timeframe, now: datetime, cfg: RiskConfig
+) -> RegimeChoice:
+    """The run's own latest regime snapshot; only when the run has none, the latest snapshot of
+    any run, under the same checks. A run whose own snapshot fails is refused: it never borrows
+    another run's. Raises ``SubmitError`` (missing, incomplete, stale, future-dated)."""
+    snap = latest_snapshot(s, "regime", run_id)
+    source: Literal["same_run", "other_run"] = "same_run"
+    if snap is None:
+        snap, source = latest_snapshot(s, "regime"), "other_run"
+    if snap is None:
+        raise SubmitError("no regime snapshot: run `advisor regime --run <run_id>` first")
+    why = regime_problem(snap, timeframe, now, cfg)
+    if why:
+        raise SubmitError(f"regime snapshot {snap.id} ({source}) {why}")
+    age = int((now - snap.as_of).total_seconds())
+    return RegimeChoice(snap, source, age, cfg.max_regime_age_hours[timeframe])
+
+
+def try_regime(
+    s: Session, run_id: str, timeframe: Timeframe, now: datetime, cfg: RiskConfig
+) -> RegimeChoice | None:
+    try:
+        return select_regime(s, run_id, timeframe, now, cfg)
+    except SubmitError:
+        return None
+
+
 KNOWLEDGE_DIR = PROJECT_ROOT / "knowledge"
 
 
@@ -246,6 +333,26 @@ def _book_filter(agent: str | None, published_only: bool) -> list[Any]:
     return conds
 
 
+def _hash(text: str) -> str:
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _checksums(s: Session, ids: Sequence[str]) -> dict[str, str]:
+    """``{snapshot id: payload checksum}``: proves later that a snapshot was not changed."""
+    out: dict[str, str] = {}
+    for sid in dict.fromkeys(ids):
+        snap = s.get(db.Snapshot, sid)
+        if snap is not None:
+            out[sid] = snap.checksum
+    return out
+
+
+def _vix(reg: db.Snapshot | None) -> Decimal | None:
+    if reg is None or reg.payload.get("vix") in (None, "n/a"):
+        return None
+    return Decimal(str(reg.payload["vix"]))
+
+
 def portfolio_state(
     s: Session,
     cfg: RiskConfig,
@@ -284,6 +391,7 @@ def portfolio_state(
     open_rows = s.scalars(
         select(db.Recommendation).where(db.Recommendation.status.in_(OPEN), *conds)
     ).all()
+    open_loss = _open_mtm_loss(s, open_rows, cfg, now)
     opens = tuple(
         OpenRisk(
             r.symbol,
@@ -293,10 +401,7 @@ def portfolio_state(
         )
         for r in open_rows
     )
-    vix = None
-    reg = latest_snapshot(s, "regime")
-    if reg and reg.payload.get("vix") not in (None, "n/a"):
-        vix = Decimal(str(reg.payload["vix"]))
+    vix = _vix(latest_snapshot(s, "regime"))  # display only; submit uses its own regime
     paused = frozenset(
         sid
         for sid in STRATEGY_STYLE
@@ -304,7 +409,28 @@ def portfolio_state(
         and m.expectancy_r is not None
         and m.expectancy_r < 0
     )
-    return PortfolioState(equity, peak, opens, day, week, streak, vix, "normal", paused)
+    return PortfolioState(
+        equity, peak, opens, day, week, streak, vix, "normal", paused, open_mtm_loss_inr=open_loss
+    )
+
+
+def _open_mtm_loss(
+    s: Session, open_rows: Sequence[db.Recommendation], cfg: RiskConfig, now: datetime
+) -> Decimal:
+    """Loss of the book's filled, still-open trades if closed now, charges included (<= 0).
+
+    Conservative on purpose: open gains never offset losses, and a trade whose mark is missing
+    or older than ``cfg.mark_max_age_hours`` counts as stopped out (risk to stop + est. costs)."""
+    total = Decimal(0)
+    max_age = timedelta(hours=cfg.mark_max_age_hours)
+    for r in open_rows:
+        pt = s.get(db.PaperTrade, r.id)
+        if pt is None or pt.entry_at is None or pt.qty_open <= 0:
+            continue  # entry not filled: nothing at risk yet
+        fresh = pt.mark_pnl is not None and pt.mark_at is not None and now - pt.mark_at <= max_age
+        pnl = pt.mark_pnl if fresh and pt.mark_pnl is not None else -(r.risk_inr + r.costs_est_inr)
+        total += min(pnl, Decimal(0))
+    return total
 
 
 def active_weights(s: Session) -> dict[str, Decimal]:
@@ -326,6 +452,53 @@ def _notify_veto(symbol: str, reasons: list[str]) -> None:
 
 class SubmitError(ValueError):
     pass
+
+
+# Version of the stored recommendation record (record["schema_version"], computed.provenance).
+# Bump on any change to the record's meaning; readers treat older records as having no provenance.
+REC_SCHEMA_VERSION = "rec.v1"
+SOURCES = frozenset({"agents.consensus", "strategies.scan", "advisor.cli", "direct"})
+
+
+def idempotency_key(rec: RecommendationIn, book: str, agent: str, decision_id: str | None) -> str:
+    """Same run + same book + same trade terms = the same recommendation (retries never
+    duplicate it). Built from the validated input, so it is deterministic."""
+    c = rec.candidate
+    core = {
+        "run": rec.run_id,
+        "book": book,
+        "agent": agent,
+        "decision": decision_id,
+        "strategy": [c.strategy_id, c.strategy_version],
+        "instrument": instrument_id(c.instrument),
+        "side": c.side.value,
+        "entry": [c.entry_type, str(c.entry), str(c.stop_loss)],
+        "targets": [[str(t.price), t.pct_qty] for t in c.targets],
+        "legs": [leg.model_dump(mode="json") for leg in c.legs],
+        "valid_until": c.valid_until.isoformat(),
+    }
+    raw = json.dumps(core, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode()).hexdigest()[:24]
+
+
+def _existing(
+    s: Session, rec: RecommendationIn, published: bool, agent: str, key: str
+) -> db.Recommendation | None:
+    c = rec.candidate
+    rows = s.scalars(
+        select(db.Recommendation).where(
+            db.Recommendation.run_id == rec.run_id,
+            db.Recommendation.strategy_id == c.strategy_id,
+            db.Recommendation.symbol == c.instrument.symbol,
+            db.Recommendation.published.is_(published),
+            db.Recommendation.agent == agent,
+        )
+    )
+    for r in rows:
+        prov = ((r.record or {}).get("computed") or {}).get("provenance") or {}
+        if prov.get("idempotency_key") == key:
+            return r
+    return None
 
 
 def _veto(s: Session, rec: RecommendationIn, reasons: list[str], notify_user: bool) -> None:
@@ -356,9 +529,22 @@ def submit(
     rules: Rules,
     now: datetime,
     owner: Owner | None = None,
+    *,
+    source: str = "direct",
 ) -> dict[str, Any]:
-    """Validate -> risk (leader and/or agent book) -> confidence -> store. ``owner`` None = the
-    legacy single-book path (whole portfolio)."""
+    """The one write path for every recommendation: nothing else creates
+    ``advisor.recommendations`` rows. Stages, in order (docs/RECOMMENDATION_PIPELINE.md):
+
+    contract + freshness -> context snapshots -> idempotency -> lifecycle eligibility ->
+    publication policy -> agent pause -> portfolio risk (leader and/or agent book) -> regime fit
+    -> backtest evidence -> confidence -> store with provenance.
+
+    Publication: only a consensus decision (``owner.published`` with a ``decision_id``) for a
+    *validated* (approved) strategy version reaches the leader book. Everything else, including
+    ``owner`` None (``strategies scan``, ``advisor rec submit``), is stored unpublished and is
+    sized on the whole-portfolio book. A recommendation is an idea, never an executable order."""
+    if source not in SOURCES:
+        raise SubmitError(f"unknown source: {source}")
     c = rec.candidate
     run = s.get(db.Run, rec.run_id)
     if run is None:
@@ -372,15 +558,48 @@ def submit(
             raise SubmitError(f"unknown snapshot id: {sid}")
     if c.valid_until <= now:
         raise SubmitError("valid_until is in the past")
-    if (now - c.as_of) > timedelta(days=4):
-        raise SubmitError("candidate data older than 4 days (stale)")
-    reg = latest_snapshot(s, "regime", rec.run_id) or latest_snapshot(s, "regime")
-    if reg is None:
-        raise SubmitError("no regime snapshot: run `advisor regime` first")
+    max_age = timedelta(hours=cfg.max_data_age_hours[c.timeframe])
+    if c.as_of > now + FUTURE_TOLERANCE:
+        raise SubmitError("candidate data time is in the future")
+    if (now - c.as_of) > max_age:
+        raise SubmitError(
+            f"candidate data older than {cfg.max_data_age_hours[c.timeframe]} h "
+            f"for {c.timeframe.value} (stale)"
+        )
+    regime = select_regime(s, rec.run_id, c.timeframe, now, cfg)
+    reg = regime.snap
     news = latest_snapshot(s, "news_check", rec.run_id)
     if news is None:
         raise SubmitError("no news check for this run: run `advisor news-check` first")
-    published = owner is None or owner.published
+    consensus = owner is not None and owner.published
+    if consensus and not (owner and owner.decision_id):
+        raise SubmitError("the leader book needs a consensus decision id")
+    book = "leader" if consensus else ("agent" if owner is not None else "direct")
+    agent = owner.agent if owner else ""
+    key = idempotency_key(rec, book, agent, owner.decision_id if owner else None)
+    dup = _existing(s, rec, consensus, agent, key)
+    if dup is not None:
+        return {
+            "accepted": True,
+            "duplicate": True,
+            "id": dup.id,
+            "verdict": str(((dup.record or {}).get("computed") or {}).get("verdict", "")),
+            "book": "leader" if dup.published else "agent",
+        }
+    # Lifecycle: only approved versions are validated; unvalidated paper versions trade only if the
+    # policy allows it; suspended/retired/untested versions never trade (agents/lifecycle.py).
+    from retcom_market.agents.lifecycle import trade_eligibility
+
+    elig = trade_eligibility(s, c.strategy_id, c.strategy_version)
+    if not elig.allowed:
+        _veto(s, rec, [elig.reason], consensus)
+        return {"accepted": False, "verdict": "vetoed", "reasons": [elig.reason]}
+    if consensus and elig.validation != "validated":
+        # consensus already skips unvalidated versions; this guards a status change in between
+        reason = "LIFECYCLE_NOT_VALIDATED_FOR_LEADER_BOOK"
+        _veto(s, rec, [reason], True)
+        return {"accepted": False, "verdict": "vetoed", "reasons": [reason]}
+    published = consensus
     agent_cfg = (
         cfg.model_copy(
             update={
@@ -405,22 +624,18 @@ def submit(
         cfg = agent_cfg
         st = portfolio_state(s, cfg, now, agent=owner.agent)
     mode = str(news.payload.get("event_mode", "normal"))
-    st = PortfolioState(
-        st.equity_inr,
-        st.peak_equity_inr,
-        st.open_positions,
-        st.day_pnl_inr,
-        st.week_pnl_inr,
-        st.consecutive_losses,
-        st.india_vix,
-        mode if mode in ("normal", "caution", "no_new_trades") else "normal",  # type: ignore[arg-type]
-        st.paused_strategies,
+    # replace() keeps every other field (open MTM loss included); only the event mode and the
+    # VIX change: the VIX is the one of the regime this decision is judged on (P-7)
+    st = replace(
+        st,
+        event_mode=mode if mode in ("normal", "caution", "no_new_trades") else "normal",  # type: ignore[arg-type]
+        india_vix=_vix(reg),
     )
     decision = evaluate(c, st, cfg, rules, today=now.date())
     if decision.verdict != "vetoed" and owner is not None and published:
         # the leader's trade must also fit the owner agent's own budget
         ast = portfolio_state(s, agent_cfg, now, agent=owner.agent)
-        ast = replace(ast, event_mode=st.event_mode)
+        ast = replace(ast, event_mode=st.event_mode, india_vix=st.india_vix)
         ad = evaluate(c, ast, agent_cfg, rules, today=now.date())
         if ad.verdict == "vetoed":
             reasons = ["AGENT_BUDGET:" + x for x in ad.reasons]
@@ -535,6 +750,7 @@ def submit(
         }
     rid = str(uuid.uuid4())
     record = rec.model_dump(mode="json")
+    record["schema_version"] = REC_SCHEMA_VERSION
     record["computed"] = {
         "quantity": decision.quantity,
         "lots": decision.lots,
@@ -550,7 +766,37 @@ def submit(
             "parts": cf.parts,
             "note": "Ranks ideas; NOT a probability of profit.",
         },
+        "lifecycle": {
+            "strategy_version": c.strategy_version,
+            "status": elig.status,
+            "validation": elig.validation,
+            "note": "Only 'validated' results passed the promotion gates.",
+        },
+        "provenance": {
+            "schema_version": REC_SCHEMA_VERSION,
+            "pipeline": book,
+            "source": source,
+            "correlation_id": rec.run_id,
+            "decision_id": owner.decision_id if owner else None,
+            "idempotency_key": key,
+            "instrument_id": instrument_id(c.instrument),
+            "data_as_of": c.as_of.astimezone(UTC).isoformat(),
+            "data_age_s": int((now - c.as_of).total_seconds()),
+            "submitted_at": now.astimezone(UTC).isoformat(),
+            "sim_version": SIM_VERSION,
+            "rules_version": rules.sim.version,
+            # lineage (Milestone C, docs/DATA_LINEAGE.md): ids and hashes, never copied payloads
+            "config_hashes": {
+                "risk_config": _hash(cfg.model_dump_json()),
+                "fundamentals_profiles": {n: p.hash for n, p in fe.profiles().items()},
+            },
+            "snapshot_checksums": _checksums(s, [*c.snapshot_ids, reg.id, news.id]),
+            # AI lineage (Milestone D): agent prompt files and declared model, hashes only;
+            # None for code-only sources (strategy scans, CLI, direct) - no model involved
+            "agent_lineage": agent_lineage([agent, LEADER if consensus else ""]) if agent else None,
+        },
         "regime_snapshot": reg.id,
+        "regime_provenance": regime.provenance(),
         "news_snapshot": news.id,
         "event_mode": mode,
         "evidence": {
@@ -622,7 +868,13 @@ def submit(
             "confidence": str(cf.score),
         },
     )
-    return {"accepted": True, "id": rid, "verdict": decision.verdict, **record["computed"]}
+    return {
+        "accepted": True,
+        "id": rid,
+        "verdict": decision.verdict,
+        "book": "leader",
+        **record["computed"],
+    }
 
 
 def update_paper(s: Session, bars_for: Any, rules: Rules, now: datetime) -> list[dict[str, str]]:
@@ -671,6 +923,7 @@ def update_paper(s: Session, bars_for: Any, rules: Rules, now: datetime) -> list
             res.r_multiple,
         )
         pt.mae, pt.mfe, pt.last_checked_at = res.mae, res.mfe, now
+        pt.mark_price, pt.mark_at, pt.mark_pnl = res.mark_price, res.mark_at, res.mark_pnl
         s.merge(pt)
         known = {
             (e.event, e.at)

@@ -41,3 +41,10 @@ max_gap_pct = "25"             # paper expectancy within this % of the backtest
 
 [drift]
 min_trades = 20                # drift is judged only after this many paper trades
+
+# Unvalidated paper trading (M1 2026-12-12; workspace docs/SECURITY_AND_TRADING_SAFETY.md). A "paper" version has NOT
+# passed the promotion gates. When allowed, its ideas still go through every risk check, trade
+# only in paper accounts kept apart from validated ones, and are labelled "unvalidated" everywhere.
+# Versions in any other non-approved status (candidate, backtested, suspended, retired) never trade.
+[paper_unvalidated]
+allow_paper_trading = true

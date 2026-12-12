@@ -36,7 +36,13 @@ class ReplaySource:
             raise LookupError("DATABASE_URL is not set (stock-market/.env)")
         self.eng: Any = create_engine(st.database_url.get_secret_value(), pool_pre_ping=True)
         self.data = sdata.build(
-            self.eng, st.data_dir(), day, day, with_minute=True, lots=ls.lots(self.eng)
+            self.eng,
+            st.data_dir(),
+            day,
+            day,
+            with_minute=True,
+            lots=ls.lots(self.eng),
+            legacy_zero=sdata.LIVE_LEGACY_ZERO,
         )
 
     def run(self, strat: Strategy, params: Mapping[str, Decimal]) -> SourceResult:

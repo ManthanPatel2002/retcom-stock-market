@@ -129,16 +129,18 @@ class FundamentalRow(_Strict):
     ebit_cr: Decimal
     pat_cr: Decimal
     cfo_cr: Decimal
-    total_debt_cr: Annotated[Decimal, Field(ge=0)]
+    # None = not reported by the source (Yahoo); never 0. A manual CSV row must state every
+    # value (an empty cell is refused), so a manual 0 is a real zero (Milestone C, FD-3).
+    total_debt_cr: Annotated[Decimal, Field(ge=0)] | None
     equity_cr: Decimal
-    interest_cr: Annotated[Decimal, Field(ge=0)]
+    interest_cr: Annotated[Decimal, Field(ge=0)] | None
     shares_cr: Annotated[Decimal, Field(gt=0)]
     promoter_pct: Annotated[Decimal, Field(ge=0, le=100)]
     pledge_pct: Annotated[Decimal, Field(ge=0, le=100)]
     auditor_qualified: bool
     price: Annotated[Decimal, Field(gt=0)]
-    revenue_3y_ago_cr: Annotated[Decimal, Field(ge=0)]
-    eps_3y_ago: Decimal
+    revenue_3y_ago_cr: Annotated[Decimal, Field(ge=0)] | None
+    eps_3y_ago: Decimal | None
 
 
 @dataclass
