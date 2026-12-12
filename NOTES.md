@@ -121,9 +121,20 @@
   publish, golden fixture tests/contracts/ui_event.v1.json). Lineage: config hashes + snapshot checksums on records,
   backtest `lineage` + `cost_basis`. 821 tests pass, ruff/format/mypy clean. Docs: workspace docs/FUNDAMENTALS.md §5,
   REGIME_FRESHNESS.md, DATA_LINEAGE.md, HISTORICAL_COSTS.md, CONTRACTS.md §4-6.
+- 2026-12-12 (Milestone D, branch feat/milestone-d-historical-integrity): lineage.py (canonical-json.v1, bars-lines.v1
+  hash, file hashes, git revision, environment); backtest-lineage.v2 (bars per series, minute files, universe members +
+  sha256, calendar, code, env, outputs, reproducibility complete/missing/caveats; `backtest --universe-file`; skipped
+  bars counted); md/quality.py + `strategies data-audit` (read-only bar quality report, 0 fail on the store);
+  fundamentals/freshness.py + defaults/freshness.toml (PROPOSED, only the read-only fundamentals-audit uses it);
+  sim/events.py paper-event.v1 (fixture tests/contracts/paper_event.v1.json, mirrored to the frontend);
+  agents/lineage.py agent-lineage.v1 in recommendation provenance (prompt-file hashes, declared model). Bias guard
+  tests. 876 tests pass, ruff/format/mypy clean. Docs: workspace docs/MILESTONE_D_REPORT.md, BACKTEST_BIAS_AUDIT.md,
+  HISTORICAL_DATA_QUALITY.md, DATA_LINEAGE.md §5-7, FUNDAMENTALS.md §6, CONTRACTS.md §7.
 ## Next
-- Milestones M1/B/C: integration review, then merge/deploy (user decision). After a deliberate event change:
-  `UPDATE_CONTRACTS=1 pytest tests/advisor/test_ui_events.py` and copy the fixture to the frontend.
+- Milestones M1/B/C/D: merge/deploy (user decision). After a deliberate event change:
+  `UPDATE_CONTRACTS=1 pytest tests/advisor/test_ui_events.py tests/sim/test_paper_events.py` and copy the fixtures to the frontend.
+- D decisions pending (docs/MILESTONE_D_REPORT.md §11): freshness policy on/off, fund_results_day lag (FD-6, lifecycle),
+  check the 18 tiny daily series and 4 suspected corporate actions, universe export for replay, bar vintages.
 - FD-3 repair (needs approval): re-fetch fundamentals-history, re-audit, re-backtest the fundamental strategies.
 - FD-4: decide whether to turn the 550-day fundamentals staleness cut-off on by default (changes backtests).
 - F-17: confirm against NSE circular FA73061 or a contract note (docs/HISTORICAL_COSTS.md §5).

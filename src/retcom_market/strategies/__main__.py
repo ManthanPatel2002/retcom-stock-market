@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from retcom_market.advisor import db as adb
 from retcom_market.advisor.rules import load_rules
-from retcom_market.md import bulk
+from retcom_market.md import bulk, quality
 from retcom_market.md.settings import MdSettings
 from retcom_market.strategies import data as sdata
 from retcom_market.strategies import engine, evaluate
@@ -127,6 +127,7 @@ def cmd_backtest(a: argparse.Namespace) -> int:
         lots=lots,
         legacy_zero=a.fund_legacy_zero,
         fundamentals_max_age_days=a.fund_max_age_days,
+        jobs=sdata.universe_file(Path(a.universe_file)) if a.universe_file else None,
     )
     if "NIFTY" not in data.index:
         print("no NIFTY history yet: run `python -m retcom_market.md bulk` first", file=sys.stderr)
@@ -157,7 +158,17 @@ def cmd_backtest(a: argparse.Namespace) -> int:
         trades = r.trades
         kind = "backtest"
     rep["coverage"] = cov
-    rep["lineage"] = evaluate.lineage(strat.id, params, cov, technical_only=bool(a.technical_only))
+    rep["lineage"] = evaluate.lineage(
+        strat.id,
+        params,
+        cov,
+        technical_only=bool(a.technical_only),
+        data=data,
+        strategy=strat,
+        window={"start": start, "end": end, "warm_up_start": sdata.warm_start(start)},
+        trades=trades,
+        sim_rules=rules.sim,
+    )
     rep["technical_only"] = bool(a.technical_only)
     rep["recent_trades"] = [t.as_dict() for t in trades[-200:]]
     rep["seconds"] = round(time.time() - t0, 1)
@@ -277,6 +288,18 @@ def _save(
         )
 
 
+def cmd_data_audit(a: argparse.Namespace) -> int:
+    """Read-only: checks every series and prints the summary; the full report goes to --out."""
+    root = Path(a.root) if a.root else MdSettings().data_dir() / "hist"
+    intervals = ("ONE_DAY", "ONE_MINUTE") if a.interval == "all" else (a.interval,)
+    rep = quality.audit(root, datetime.now(UTC), intervals)
+    if a.out:
+        Path(a.out).write_text(json.dumps(rep, indent=1, sort_keys=True, default=str) + "\n")
+    head = {k: v for k, v in rep.items() if k != "series"}
+    print(json.dumps(head, indent=2, default=str))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="retcom_market.strategies")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -304,8 +327,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="ignore a fundamentals row older than this many days (default: no cut-off)",
     )
+    b.add_argument(
+        "--universe-file",
+        default="",
+        help="replay the universe recorded in an earlier report (lineage.universe.members)",
+    )
     fa = sub.add_parser("fundamentals-audit", help="read-only FD-3 report on the history file")
     fa.add_argument("--file", default="", help="default: the md data dir history file")
+    da = sub.add_parser("data-audit", help="read-only bar quality report on the Parquet store")
+    da.add_argument("--root", default="", help="default: the md data dir hist/ folder")
+    da.add_argument("--interval", choices=["ONE_DAY", "ONE_MINUTE", "all"], default="ONE_DAY")
+    da.add_argument("--out", default="", help="write the full JSON report to this file")
     sc = sub.add_parser("scan", help="run templates live; submit ideas as recommendations")
     sc.add_argument("--id", default="all", choices=["all", *sorted(REGISTRY)])
     sc.add_argument("--when", required=True, choices=["eod", "intraday"])
@@ -318,9 +350,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_scan(a)
     if a.cmd == "fundamentals-audit":
         path = Path(a.file) if a.file else MdSettings().data_dir() / sdata.FUND_FILE
-        rep = sdata.audit_fundamentals(path, datetime.now(UTC).date())
+        today = datetime.now(UTC).date()
+        rep = sdata.audit_fundamentals(path, today)
+        rep["freshness"] = sdata.freshness_audit(path, today)
         print(json.dumps(rep, indent=2, default=str))
         return 0
+    if a.cmd == "data-audit":
+        return cmd_data_audit(a)
     if a.cmd == "fundamentals-history":
         syms = [x.strip().upper() for x in a.symbols.split(",") if x.strip()]
         if any(not x.replace("&", "").replace("-", "").isalnum() for x in syms):

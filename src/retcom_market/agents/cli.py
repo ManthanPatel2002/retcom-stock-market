@@ -373,7 +373,20 @@ def _cmd_backtest(s: Session, a: argparse.Namespace) -> int:
     cov = sdata.coverage(data)
     vrow = s.get(db.StrategyVersion, (strat.id, version))
     params = dict(vrow.params) if vrow is not None else {}
-    pbo, extra = None, {"coverage": cov, "lineage": evaluate.lineage(strat.id, params, cov)}
+    lin = evaluate.lineage(
+        strat.id,
+        params,
+        cov,
+        data=data,
+        strategy=strat,
+        sim_rules=rules.sim,
+        window={
+            "start": w["develop"][0],
+            "end": end,
+            "warm_up_start": sdata.warm_start(w["develop"][0]),
+        },
+    )
+    pbo, extra = None, {"coverage": cov, "lineage": lin}
     if a.walk_forward:
         tr, te, pu = abt.WF_FIT.get(strat.style, WF[strat.style])
         wf = evaluate.walk_forward(strat, data, rules, *w["develop"], tr, te, pu)

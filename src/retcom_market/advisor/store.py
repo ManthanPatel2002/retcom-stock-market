@@ -36,7 +36,8 @@ from retcom_market.advisor.regime import Fit, fit_value
 from retcom_market.advisor.risk import OpenRisk, PortfolioState, RiskConfig, evaluate
 from retcom_market.advisor.rules import Rules
 from retcom_market.advisor.settings import PROJECT_ROOT, get_settings
-from retcom_market.agents.registry import canonical
+from retcom_market.agents.lineage import agent_lineage
+from retcom_market.agents.registry import LEADER, canonical
 from retcom_market.sim import SIM_VERSION
 
 log = logging.getLogger("retcom.advisor")
@@ -790,6 +791,9 @@ def submit(
                 "fundamentals_profiles": {n: p.hash for n, p in fe.profiles().items()},
             },
             "snapshot_checksums": _checksums(s, [*c.snapshot_ids, reg.id, news.id]),
+            # AI lineage (Milestone D): agent prompt files and declared model, hashes only;
+            # None for code-only sources (strategy scans, CLI, direct) - no model involved
+            "agent_lineage": agent_lineage([agent, LEADER if consensus else ""]) if agent else None,
         },
         "regime_snapshot": reg.id,
         "regime_provenance": regime.provenance(),

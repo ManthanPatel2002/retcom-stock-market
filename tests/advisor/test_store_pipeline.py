@@ -343,6 +343,7 @@ def test_direct_submissions_never_reach_the_leader_book(s):
         assert out["accepted"] and out["book"] == "agent" and row.published is False
         assert row.record["computed"]["provenance"]["pipeline"] == "direct"
         assert row.record["computed"]["provenance"]["source"] == src
+        assert row.record["computed"]["provenance"]["agent_lineage"] is None  # no model involved
 
 
 def test_leader_book_needs_a_decision_and_a_validated_version(s):
@@ -374,6 +375,13 @@ def test_published_record_carries_provenance(s):
     assert set(p["snapshot_checksums"]) == {sid, snap, row.record["computed"]["news_snapshot"]}
     assert p["snapshot_checksums"][snap] == s.get(db.Snapshot, snap).checksum
     assert row.record["computed"]["lifecycle"]["validation"] == "validated"
+    # AI lineage (Milestone D): agent + leader prompt files hashed, model only as declared
+    lin = p["agent_lineage"]
+    assert lin["lineage_version"] == "agent-lineage.v1" and lin["model_observed"] is None
+    assert lin["reproducibility"] == "non_reproducible_provider_inference"
+    assert [a["id"] for a in lin["agents"]] == ["technical-trader", "financial-advisor"]
+    assert all(a["definition_sha256"].startswith("sha256:") for a in lin["agents"])
+    assert lin["prompt_set_sha256"].startswith("sha256:") and lin["definitions_missing"] == []
 
 
 def test_retried_submission_is_idempotent(s):

@@ -1,0 +1,86 @@
+[
+  {
+    "account_id": "A",
+    "data": {
+      "cancelled": "",
+      "day_start_equity": "500000",
+      "equity": "490418.10",
+      "limit": "100",
+      "loss": "9581.90",
+      "response": "block_new_entries",
+      "type": "daily_loss_limit"
+    },
+    "kind": "alert",
+    "schema_version": "paper-event.v1",
+    "ts": "2026-12-08T10:06:00+05:30"
+  },
+  {
+    "account_id": "A",
+    "data": {
+      "charges": {
+        "brokerage": "10.00",
+        "exchange": "0.31",
+        "gst": "1.86",
+        "ipft": "0.00",
+        "sebi": "0.01",
+        "stamp": "1.50",
+        "stt": "10.00"
+      },
+      "id": "PF00000002",
+      "order": "PO00000001",
+      "price": "1000.30",
+      "product": "CNC",
+      "qty": 10,
+      "ref": "1000.00",
+      "side": "BUY",
+      "tag": "",
+      "token": "2885"
+    },
+    "kind": "fill",
+    "schema_version": "paper-event.v1",
+    "ts": "2026-12-08T10:00:00+05:30"
+  },
+  {
+    "account_id": "A",
+    "data": {
+      "id": "GT00000003",
+      "status": "ACTIVE",
+      "token": "2885"
+    },
+    "kind": "gtt",
+    "schema_version": "paper-event.v1",
+    "ts": "2026-12-08T10:01:00+05:30"
+  },
+  {
+    "account_id": "A",
+    "data": {
+      "cash": "500000"
+    },
+    "kind": "ledger",
+    "schema_version": "paper-event.v1",
+    "ts": "2026-12-08T09:00:00+05:30"
+  },
+  {
+    "account_id": "A",
+    "data": {
+      "avg_price": "0",
+      "filled": 0,
+      "id": "PO00000001",
+      "note": "",
+      "parent": null,
+      "price": null,
+      "product": "CNC",
+      "qty": 10,
+      "reason": "",
+      "side": "BUY",
+      "status": "OPEN",
+      "tag": "",
+      "token": "2885",
+      "trigger": null,
+      "type": "MARKET"
+    },
+    "kind": "order",
+    "schema_version": "paper-event.v1",
+    "ts": "2026-12-08T10:00:00+05:30"
+  }
+]

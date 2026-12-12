@@ -79,6 +79,11 @@ class Dataset:
     # identity of the fundamentals file (sha256, schema, fetched_at, legacy policy): lineage
     fundamentals_meta: Mapping[str, Any] = field(default_factory=dict)
     fundamentals_max_age_days: int | None = None  # None: no staleness cut-off (pre-C behaviour)
+    # lineage (Milestone D): the universe as (name, exchange, token, is_index), where it came
+    # from, and bars the loader skipped as invalid (counted, never silently lost)
+    universe: Sequence[tuple[str, str, str, bool]] = ()
+    universe_source: str = "unknown"
+    load_issues: Mapping[str, Mapping[str, int]] = field(default_factory=dict)
     _days: dict[str, list[date]] = field(default_factory=dict, repr=False)
 
     def days_of(self, sym: str) -> list[date]:

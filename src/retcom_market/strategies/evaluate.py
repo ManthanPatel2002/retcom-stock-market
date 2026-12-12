@@ -13,6 +13,7 @@ the "self-improvement" step: parameters move only when out-of-sample evidence su
 from __future__ import annotations
 
 import hashlib
+import inspect
 import itertools
 import json
 from collections import defaultdict
@@ -23,11 +24,13 @@ from decimal import Decimal
 from typing import Any
 
 from retcom_market import fundamentals as fe
+from retcom_market import lineage as lin
 from retcom_market.advisor.rules import Rules
 from retcom_market.backtest import gates as rg
 from retcom_market.backtest import stats
 from retcom_market.backtest.walkforward import Window, wfe, windows
-from retcom_market.sim.rules import cost_basis, provenance
+from retcom_market.fundamentals import freshness
+from retcom_market.sim.rules import SimRules, cost_basis, provenance
 from retcom_market.strategies import engine, factors
 from retcom_market.strategies.base import Strategy, check_params, defaults
 
@@ -54,7 +57,16 @@ def profit_factor(rs: Sequence[float]) -> float | None:
     return gain / loss
 
 
-LINEAGE_VERSION = "backtest-lineage.v1"
+LINEAGE_VERSION = "backtest-lineage.v2"
+MC_SEED = 7  # backtest/stats.monte_carlo default: reports are seeded, so they repeat
+ADJUSTMENT_POLICY = (
+    "vendor back-adjusted for splits/bonuses as of each download (Angel One SmartAPI); no own "
+    "corporate-action factors applied; download date per bar not stored"
+)
+MISSING_DATA_POLICY = "no fill, no forward-fill; invalid bars skipped and counted (load_issues)"
+FUND_AVAILABILITY = (
+    "filed_on = vendor results date + 1 day, else period end + 61 days (LODR 60-day deadline)"
+)
 
 
 def lineage(
@@ -63,29 +75,143 @@ def lineage(
     coverage: Mapping[str, Any],
     *,
     technical_only: bool = False,
+    data: engine.Dataset | None = None,
+    strategy: Strategy | None = None,
+    window: Mapping[str, date] | None = None,
+    trades: Sequence[engine.TradeRecord] | None = None,
+    code: Mapping[str, Any] | None = None,
+    env: Mapping[str, Any] | None = None,
+    sim_rules: SimRules | None = None,
 ) -> dict[str, Any]:
-    """What a backtest result depends on, as ids and hashes (docs/DATA_LINEAGE.md).
+    """The reproducibility manifest of one backtest (docs/DATA_LINEAGE.md §6), as ids and hashes.
 
-    Same code + same parameters + same rules hash + same data files give the same trades. Not
-    covered: the daily and minute bar files are not hashed, so a re-download can change them
-    without changing this block (their date span is recorded)."""
+    v2 is additive over v1 (every v1 key keeps its meaning). ``reproducibility.complete`` is
+    True only when every input below is pinned: code commit (clean tree), lockfile, bar content
+    hashes, universe members, fundamentals file and output hashes. It never covers accuracy:
+    the ``caveats`` list what the hashes cannot vouch for (survivorship, point-in-time, costs)."""
     prof = fe.profile(factors.PROFILE)
-    blob = json.dumps({k: str(v) for k, v in params.items()}, sort_keys=True).encode()
-    return {
-        "lineage_version": LINEAGE_VERSION,
-        "strategy_id": strategy_id,
-        "params_hash": "sha256:" + hashlib.sha256(blob).hexdigest()[:16],
-        "fundamentals": None
-        if technical_only
-        else {
+    plain = {k: str(v) for k, v in params.items()}
+    blob = json.dumps(plain, sort_keys=True).encode()
+    missing: list[str] = []
+    caveats = [
+        "exchange charge rate unverified against the exchange circular (docs/HISTORICAL_COSTS.md)",
+        "prices are vendor back-adjusted as of download; adjustment basis per bar not recorded",
+        "trading calendar is a proxy (NIFTY daily bars), not an exchange holiday table",
+    ]
+    fund: dict[str, Any] | None = None
+    if not technical_only:
+        meta = coverage.get("fundamentals_dataset")
+        fund = {
             "profile": prof.name,
             "profile_hash": prof.hash,
-            "dataset": coverage.get("fundamentals_dataset"),
+            "dataset": meta,
             "max_age_days": coverage.get("fundamentals_max_age_days"),
+            "availability": FUND_AVAILABILITY,
+            "point_in_time_verified": False,
+            "proposed_freshness_policy": {"version": freshness.policy().version, "applied": False},
+        }
+        caveats.append("fundamentals are not point-in-time verified (dates estimated, restated)")
+        if isinstance(meta, Mapping) and not meta.get("present", True):
+            missing.append("fundamentals file absent")
+    bars: dict[str, Any] = {"daily_span": coverage.get("daily_span"), "files_hashed": False}
+    universe: dict[str, Any] | None = None
+    if data is None:
+        missing.append("bars and universe not hashed (no dataset given)")
+    else:
+        minute = getattr(data.minute, "files_read", None)
+        bars.update(
+            files_hashed=True,
+            daily=lin.series_manifest(data.daily),
+            index=lin.series_manifest(data.index),
+            minute=None
+            if minute is None
+            else {
+                "files": dict(sorted(minute.items())),
+                "sha256": lin.digest(minute),
+                "load_issues": {
+                    k: dict(v)
+                    for k, v in sorted(getattr(data.minute, "issues", {}).items())
+                    if any(v.values())
+                },
+            },
+            load_issues={k: dict(v) for k, v in sorted(data.load_issues.items())},
+            adjustment_policy=ADJUSTMENT_POLICY,
+            missing_data_policy=MISSING_DATA_POLICY,
+            timezone="UTC timestamps; IST session dates",
+            calendar=_calendar(data),
+        )
+        members = [list(m) for m in data.universe]
+        universe = {
+            "source": data.universe_source,
+            "method": "every NSE stock with an active NFO future today, plus the main indices",
+            "survivorship_biased": True,
+            "count": len(members),
+            "sha256": lin.digest(members),
+            "members": members,
+        }
+        if not members:
+            missing.append("universe members not recorded")
+        caveats.append("universe: today's F&O list used for all past years (survivorship bias)")
+        if data.news:
+            missing.append("news items are not hashed")
+    if strategy is not None and "options" in strategy.needs:
+        missing.append("option lot sizes come from today's instrument master (not replayable)")
+        caveats.append("options are priced synthetically with today's lot sizes")
+    code = dict(code) if code is not None else lin.code_revision()
+    env = dict(env) if env is not None else lin.environment()
+    if code.get("commit") is None:
+        missing.append("code revision unknown")
+    elif code.get("dirty"):
+        missing.append("uncommitted code changes")
+    if env.get("lockfile_sha256") is None:
+        missing.append("no dependency lockfile")
+    outputs = None
+    if trades is None:
+        missing.append("outputs not hashed")
+    else:
+        outputs = {"trades": len(trades), "sha256": lin.digest([t.as_dict() for t in trades])}
+    return {
+        "lineage_version": LINEAGE_VERSION,
+        "canonical_version": lin.CANON_VERSION,
+        "strategy_id": strategy_id,
+        "strategy_code_sha256": None if strategy is None else _code_hash(strategy),
+        "params": plain,
+        "params_hash": "sha256:" + hashlib.sha256(blob).hexdigest()[:16],
+        "params_sha256": lin.digest(plain),
+        "window": None if window is None else {k: v.isoformat() for k, v in sorted(window.items())},
+        "fundamentals": fund,
+        "bars": bars,
+        "universe": universe,
+        "simulator": provenance(sim_rules),
+        "costs": {
+            "model": "sim rules file (brokerage, STT, exchange, SEBI, stamp, GST): rules_version",
+            "slippage": "impact_cost_pct per signal (default 0.05%)",
+            "exchange_charge_verified": False,
         },
-        "bars": {"daily_span": coverage.get("daily_span"), "files_hashed": False},
-        "simulator": provenance(),
+        "regime": {"snapshots_used": False, "source": "templates compute it from index bars"},
+        "random": {"monte_carlo_seed": MC_SEED},
+        "code": code,
+        "environment": env,
+        "outputs": outputs,
+        "reproducibility": {"complete": not missing, "missing": missing, "caveats": caveats},
     }
+
+
+def _calendar(data: engine.Dataset) -> dict[str, Any]:
+    days = data.days_of("NIFTY")
+    return {
+        "source": "NIFTY daily bars (proxy)",
+        "sessions": len(days),
+        "sha256": lin.digest([d.isoformat() for d in days]),
+    }
+
+
+def _code_hash(strategy: Strategy) -> str | None:
+    try:
+        src = inspect.getsource(type(strategy))
+    except (OSError, TypeError):
+        return None
+    return "sha256:" + hashlib.sha256(src.encode("utf-8")).hexdigest()
 
 
 def report(
