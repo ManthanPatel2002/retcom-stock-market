@@ -153,6 +153,9 @@
   swing levels, ATR/structure stops), fundamental (PIT row, factor_v1, red flags), news (items + event risk, never
   directional), options (PCR, max pain, OI walls, IV rank, debit spreads), fund+tech (F+T thresholds, disagreement);
   async runner (timeout, cancel, concurrency, safe error codes); capabilities from the agent registry. 28 tests.
+- 2026-12-13: Advisor chat M4 (SM part): `retcom_market/validation/calc.py` — risk_reward (tick-rounded R
+  multiples), position_size (same rule as advisor.risk: risk% budget covers loss to stop + round-trip costs,
+  max position cap), option_payoff (1-4 legs, exact breakevens, unlimited detection). 15 tests.
 ## Next
 - Advisor chat: apply SM 0009 to the live DB (after the M1–E deploy, needs approval), then `bin/kb index` without
   `--dry-run`; schedule an index refresh after knowledge commits.
