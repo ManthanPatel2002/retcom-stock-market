@@ -173,9 +173,14 @@
   analysis (was labelled conditional). `analysis/replay.py`: point-in-time replay of the chat's entry plan through the
   strategy engine (full costs, slippage ×0.5/1/2, Wilson CI, by regime, by verdict, gates); research windows only,
   the holdout raises. CLI `python -m retcom_market.analysis.replay`. Results: docs/advisor-chat/EVALUATION.md.
+- 2026-12-14: `analysis/screen_replay.py`: point-in-time replay of the long-term screen (quarterly rebalance, top
+  picks held N sessions inside the window, delivery charges + slippage, vs NIFTY and vs the screened universe,
+  score-band calibration, coverage per rebalance). Both replay CLIs take `--final --ledger` for the one recorded
+  holdout read (checked before any bar is loaded).
 ## Next
-- Advisor chat: holdout replay of the entry plan (reads ≥ 2024-12-01 once; needs approval). Screen replay not built
-  (needs point-in-time fundamentals by filing date).
+- Screen replay (`analysis/screen_replay.py`) cannot measure anything on today's fundamentals file: the screen needs
+  4 filed annual results and no company has them before 2025-11-15. Re-run it after a deeper fundamentals-history
+  fetch (FD-3) or once 2026 results mature.
 - Advisor chat: apply SM 0009 to the live DB (after the M1–E deploy, needs approval), then `bin/kb index` without
   `--dry-run`; schedule an index refresh after knowledge commits.
 - Milestone E decisions (docs/FINAL_PLATFORM_COMPLETION_REPORT.md): re-backtest fund_results_day versions (timing fix);

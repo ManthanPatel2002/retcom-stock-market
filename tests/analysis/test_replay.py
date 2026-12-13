@@ -112,3 +112,13 @@ def test_holdout_is_locked_and_the_template_is_never_registered() -> None:
     with pytest.raises(HoldoutLocked):
         replay.run(dataset(), date(2024, 11, 1), date(2024, 12, 15))
     assert "chat_entry_plan" not in REGISTRY
+
+
+def test_cli_holdout_needs_final_and_a_ledger_and_is_checked_first(tmp_path: Any) -> None:
+    missing = str(tmp_path / "missing")
+    base = ["--data-dir", missing, "--universe-cache", missing, "--out", str(tmp_path / "o")]
+    hold = ["--start", "2025-01-01", "--end", "2025-06-30"]
+    with pytest.raises(SystemExit):  # --final without --ledger
+        replay.main([*base, *hold, "--final"])
+    with pytest.raises(HoldoutLocked):  # research run into the holdout: refused before any load
+        replay.main([*base, *hold])

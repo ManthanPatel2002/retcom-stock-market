@@ -292,20 +292,33 @@ def _jobs(cache: Path, max_symbols: int) -> list[bulk.Job]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Offline replay over recorded daily bar files: no database, research window only."""
+    """Offline replay over recorded daily bar files: no database. Research windows by default;
+    ``--final`` reads the locked holdout once and records it in ``--ledger``."""
     ap = argparse.ArgumentParser(prog="python -m retcom_market.analysis.replay")
     ap.add_argument("--data-dir", required=True, help="market data dir holding hist/")
     ap.add_argument("--universe-cache", required=True, help="advisor bar cache (universe.json)")
     ap.add_argument("--start", required=True)
     ap.add_argument("--end", required=True)
     ap.add_argument("--max-symbols", type=int, default=60)
+    ap.add_argument(
+        "--final", action="store_true", help="read the locked holdout once (needs --ledger)"
+    )
+    ap.add_argument("--ledger", help="holdout ledger (JSON lines); required with --final")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
+    if a.final and not a.ledger:
+        ap.error("--final needs --ledger")
     start, end = date.fromisoformat(a.start), date.fromisoformat(a.end)
+    # Check (and, for --final, record) the holdout read once, before any bar is loaded; the
+    # base run and the slippage variants then share that one read.
+    HoldoutLock(engine.HOLDOUT_START, Path(a.ledger) if a.ledger else None).check(
+        end, "final-validation" if a.final else "research", family=ChatEntryPlan.id, note="replay"
+    )
     jobs = _jobs(Path(a.universe_cache), a.max_symbols)
     t0 = _time.time()
     data = sdata.build(None, Path(a.data_dir), start, end, fundamentals_mode="ignore", jobs=jobs)
-    rep = run(data, start, end)
+    rep = run(data, start, end, lock=HoldoutLock(date.max) if a.final else None)
+    rep["mode"] = "final-validation (holdout, read once)" if a.final else "research"
     rep["coverage"] = sdata.coverage(data)
     rep["universe"] = {
         "source": "advisor bar cache (today's list: survivorship bias)",
