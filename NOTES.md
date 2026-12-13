@@ -156,6 +156,14 @@
 - 2026-12-13: Advisor chat M4 (SM part): `retcom_market/validation/calc.py` — risk_reward (tick-rounded R
   multiples), position_size (same rule as advisor.risk: risk% budget covers loss to stop + round-trip costs,
   max position cap), option_payoff (1-4 legs, exact breakevens, unlimited detection). 15 tests.
+- 2026-12-13: Advisor chat M5: validation engine `retcom_market/validation/` (validation-result.v1). Verdicts
+  ok < conditional < no_suitable_setup < conflicting_evidence < insufficient_data < rejected (worst wins; a
+  warning never upgrades). Checks: provenance and future timestamps, price freshness/consistency, recomputed
+  R:R vs risk.toml minimums, stop ATR band, entry vs price, ADV floor/impact/order % of ADV, size vs budget,
+  regime fit and freshness, lifecycle eligibility, news events (newscheck windows), stated preferences,
+  contradictions. Ad-hoc ideas are at best "conditional". Post-LLM guards: text_guard (no promises,
+  certainty, probability claims, directives) and grounding (every number must come from tool data).
+  66 new tests.
 ## Next
 - Advisor chat: apply SM 0009 to the live DB (after the M1–E deploy, needs approval), then `bin/kb index` without
   `--dry-run`; schedule an index refresh after knowledge commits.
