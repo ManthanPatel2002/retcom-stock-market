@@ -169,7 +169,13 @@
   liquid legs only), compare (same-session check), portfolio (weights, HHI, open risk, risk.toml caps),
   attribution (paper vs backtest expectancy interval, Wilson win-rate CI, cost drag, streaks, by regime),
   screen (knowledge screening checklist; unknown inputs lower coverage, never scored). 10 tests.
+- 2026-12-13: Advisor chat M12: validation fails `technical_usable` when there is neither a plan nor usable price
+  analysis (was labelled conditional). `analysis/replay.py`: point-in-time replay of the chat's entry plan through the
+  strategy engine (full costs, slippage ×0.5/1/2, Wilson CI, by regime, by verdict, gates); research windows only,
+  the holdout raises. CLI `python -m retcom_market.analysis.replay`. Results: docs/advisor-chat/EVALUATION.md.
 ## Next
+- Advisor chat: holdout replay of the entry plan (reads ≥ 2024-12-01 once; needs approval). Screen replay not built
+  (needs point-in-time fundamentals by filing date).
 - Advisor chat: apply SM 0009 to the live DB (after the M1–E deploy, needs approval), then `bin/kb index` without
   `--dry-run`; schedule an index refresh after knowledge commits.
 - Milestone E decisions (docs/FINAL_PLATFORM_COMPLETION_REPORT.md): re-backtest fund_results_day versions (timing fix);

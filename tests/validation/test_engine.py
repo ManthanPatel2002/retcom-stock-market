@@ -284,6 +284,19 @@ def test_analysis_without_plan() -> None:
         ValidationInput(now=NOW, horizon="swing", specialists=(res("technical-trader", Bias.BULL),))
     )
     assert r.verdict == "ok" and not r.show_trade_plan
+    # news is fine but the price analysis is not: still no levels, so insufficient (not conditional)
+    r = validate(
+        ValidationInput(
+            now=NOW,
+            horizon="swing",
+            specialists=(
+                res("technical-trader", None, status="insufficient_data"),
+                res("news-trader", Bias.NEUTRAL),
+            ),
+            news_feed_ok=False,
+        )
+    )
+    assert r.verdict == "insufficient_data" and "technical_usable" in failed(r)
 
 
 def test_specialist_failure_and_feed_down_are_conditional() -> None:

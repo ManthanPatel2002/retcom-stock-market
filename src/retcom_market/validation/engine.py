@@ -386,6 +386,14 @@ def validate(
         "no_contradictions", not found, "conflicting_evidence", "; ".join(c.detail for c in found)
     )
     tech = _by_agent(v.specialists, "technical-trader")
+    if v.plan is None and (tech is None or tech.status not in ("ok", "partial")):
+        # other specialists may be fine, but without price analysis there are no levels at all
+        acc.add(
+            "technical_usable",
+            False,
+            "insufficient_data",
+            "No usable price analysis: entry levels cannot be computed.",
+        )
     if v.plan is None and tech is not None and tech.status in ("ok", "partial"):
         setup = tech.view is not None and tech.view.bias is not Bias.NEUTRAL
         acc.add(
