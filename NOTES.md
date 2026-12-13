@@ -164,6 +164,11 @@
   contradictions. Ad-hoc ideas are at best "conditional". Post-LLM guards: text_guard (no promises,
   certainty, probability claims, directives) and grounding (every number must come from tool data).
   66 new tests.
+- 2026-12-13: Advisor chat M6: `retcom_market/analysis/` — entry_plan (long only; zone/stop/R targets from the
+  technical calculations; config target_r), options_plan (defined-risk debit spreads within the risk budget,
+  liquid legs only), compare (same-session check), portfolio (weights, HHI, open risk, risk.toml caps),
+  attribution (paper vs backtest expectancy interval, Wilson win-rate CI, cost drag, streaks, by regime),
+  screen (knowledge screening checklist; unknown inputs lower coverage, never scored). 10 tests.
 ## Next
 - Advisor chat: apply SM 0009 to the live DB (after the M1–E deploy, needs approval), then `bin/kb index` without
   `--dry-run`; schedule an index refresh after knowledge commits.
