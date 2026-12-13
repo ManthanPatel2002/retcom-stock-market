@@ -53,6 +53,7 @@ where = ["src"]
 "retcom_market.sim" = ["defaults/*.toml"]
 "retcom_market.fundamentals" = ["defaults/*.toml"]
 "retcom_market.rag" = ["defaults/*.toml"]
+"retcom_market.specialists" = ["defaults/*.toml"]
 "retcom_market" = ["py.typed"]
 
 [tool.pytest.ini_options]

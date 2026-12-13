@@ -148,6 +148,11 @@
   (migration 0009, test DB only); `bin/kb index|search|eval|status`. Golden set 163 Qs: hybrid R@5 0.976 / MRR
   0.894 vs grep 0.957 / 0.854. First full index: 2,370 chunks, 16 min, 1.2 GB RAM. catalog.json regenerated
   (8 files were missing). Docs: workspace docs/advisor-chat/.
+- 2026-12-13: Advisor chat M3: `retcom_market/specialists/` — specialist-result.v1 contract (facts with sources,
+  levels only from calculations, failures carry no analysis), pure adapters: technical (indicators, trend, fractal
+  swing levels, ATR/structure stops), fundamental (PIT row, factor_v1, red flags), news (items + event risk, never
+  directional), options (PCR, max pain, OI walls, IV rank, debit spreads), fund+tech (F+T thresholds, disagreement);
+  async runner (timeout, cancel, concurrency, safe error codes); capabilities from the agent registry. 28 tests.
 ## Next
 - Advisor chat: apply SM 0009 to the live DB (after the M1–E deploy, needs approval), then `bin/kb index` without
   `--dry-run`; schedule an index refresh after knowledge commits.
