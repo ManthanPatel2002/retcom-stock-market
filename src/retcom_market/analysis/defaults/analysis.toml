@@ -1,0 +1,28 @@
+# Analysis workflow settings. [Strategy] values unless marked; thresholds that already exist are
+# reused from advisor/defaults/risk.toml (min reward/risk, risk per trade, caps).
+
+[entry]
+# Targets as R multiples. The first target equals the horizon's minimum reward/risk in risk.toml,
+# so a plan never relies on a target the validator would reject.
+target_r = { intraday = ["1.5", "2.5"], swing = ["2", "3"], long_term = ["2.5", "4"] }
+# Entry zone: from the current price down to price - pullback_atr x ATR (buy on a pullback).
+pullback_atr = "0.5"
+# The zone bottom stays at least this many ATR above the stop (risk.toml stop_min_atr = 0.5).
+min_stop_gap_atr = "0.5"
+
+[screen]
+# knowledge/03-fundamental-analysis/screening-checklist.md (Stage 1-3). Cut-offs are [Opinion].
+min_market_cap_cr = "1000"        # H1
+min_adv_inr = "50000000"          # H5: Rs 5 crore 20-day average traded value
+min_years = 3                     # fewer annual rows -> the multi-year rules are unknown
+roce_median_min = "15"            # 2 points
+debt_equity_max = "0.5"           # 1 point
+interest_cover_min = "5"          # 1 point
+revenue_cagr_min = "10"           # 1 point (over the available span, not 5 years)
+pat_cagr_min = "12"               # 1 point
+cfo_pat_sum_min = "0.8"           # 2 points
+peg_max = "1.5"                   # 1 valuation point
+quality_weight = "0.6"            # final = 0.6 x quality + 0.4 x valuation (checklist formula)
+valuation_weight = "0.4"
+min_coverage = "0.5"              # share of checklist points we can evaluate; below = not ranked
+top_n = 10

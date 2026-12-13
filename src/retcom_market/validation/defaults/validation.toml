@@ -1,0 +1,18 @@
+# Advisor-chat validation settings. Thresholds that already exist are NOT repeated here: min
+# reward/risk, stop ATR band, impact cap, data age and position caps come from
+# advisor/defaults/risk.toml; the ADV floor from advisor/scan.py (ADV_MIN_INR); event windows from
+# advisor/newscheck.py (WINDOW_DAYS). Values below are [Strategy] unless marked.
+
+# Timestamps later than now + this are rejected (clock skew allowance).
+clock_skew_s = 60
+# Intraday precise levels need a live quote at most this old (data-access skill: intraday quotes <= 2 min).
+intraday_quote_max_age_s = 120
+# Quote vs last daily close: a larger gap means a corporate action, bad tick or wrong symbol.
+# 20 % = the widest NSE equity price band [Changes often — check NSE price bands].
+price_mismatch_pct = "20"
+# Entry may not be further than this from the current price (same price-band proxy).
+entry_max_distance_pct = "20"
+# One-shot order size vs 20-day ADV (knowledge/18-market-microstructure/liquidity-spread-slippage.md#3).
+max_order_pct_of_adv = "1"
+# A HIGH event this close blocks new intraday ideas (advisor/newscheck.py no_new_trades rule).
+event_soon_minutes = 60

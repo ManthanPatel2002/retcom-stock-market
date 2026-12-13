@@ -1,0 +1,24 @@
+# Specialist adapter settings — docs/advisor-chat/ARCHITECTURE.md (M3).
+# Labels: [Strategy] = an engine choice (change only with an evaluation), [Fact] = from the knowledge base.
+
+[freshness]
+# data-access skill [Strategy]: daily bars = last session, fundamentals <= 2 quarters, chain <= 5 min in market hours
+daily_bars_max_sessions_behind = 0
+daily_bars_fallback_max_days = 4      # used only when the caller has no trading calendar (weekend + 1 holiday)
+fundamentals_max_age_days = 200       # period end -> decision day (factor_v1 / scorecard staleness rule)
+chain_max_age_min = 5
+news_window_hours = 72
+
+[technical]
+min_bars = 60                         # fewer bars: insufficient_data
+swing_k = 3                           # fractal swing points, confirmed k bars later (no look-ahead) [Fact]
+swing_lookback = 120                  # bars searched for the nearest confirmed swing high/low
+atr_period = 14
+atr_stop_mult_swing = "2"             # knowledge: m = 1.5–3 for swing [Fact range], 2 chosen [Strategy]
+atr_stop_mult_long_term = "3"
+structure_buffer_atr = "0.1"          # knowledge: buffer = max(0.1 × ATR, k ticks) [Fact]
+tick = "0.05"
+rsi_bull_band = ["40", "70"]          # bias rule [Strategy]: uptrend + close > SMA50 + RSI in band
+
+[fundtech]
+fund_min = 55                         # longterm_ft default fund_min (factor_v1 score out of 100) [Strategy]

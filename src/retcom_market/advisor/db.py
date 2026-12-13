@@ -348,7 +348,44 @@ class ResearchRequest(Base):
     result: Mapped[str] = mapped_column(String(1000), default="")
 
 
+class KbDocument(Base):
+    """One source document in the knowledge search index (``retcom_market.rag``).
+
+    The index in Qdrant is derived data; this manifest records what was indexed, from which content
+    hash, and when."""
+
+    __tablename__ = "kb_documents"
+    doc_id: Mapped[str] = mapped_column(String(300), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))  # knowledge / news / company_doc / strategy_doc
+    source: Mapped[str] = mapped_column(String(600))  # repo path or URL
+    title: Mapped[str] = mapped_column(String(300), default="")
+    sha256: Mapped[str] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(Integer, default=1)  # +1 on every content change
+    chunk_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    embedding_model: Mapped[str] = mapped_column(String(160))
+    published_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    review_by: Mapped[date | None] = mapped_column(Date, nullable=True)
+    ingested_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    status: Mapped[str] = mapped_column(String(12), default="indexed")  # indexed / removed
+    issues: Mapped[list[str]] = mapped_column(JSON, default=list)
+
+
+class KbIngestRun(Base):
+    """One run of ``bin/kb index``: counts and errors, for freshness and job monitoring."""
+
+    __tablename__ = "kb_ingest_runs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    kinds: Mapped[str] = mapped_column(String(100))
+    full: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(12), default="running")  # running / ok / error
+    stats: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    error: Mapped[str] = mapped_column(String(300), default="")
+
+
 Index("ix_advisor_rec_status_tf", Recommendation.status, Recommendation.timeframe)
+Index("ix_advisor_kb_documents_kind", KbDocument.kind)
 
 
 def make_engine(url: str) -> Engine:

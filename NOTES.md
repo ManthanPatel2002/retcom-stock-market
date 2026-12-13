@@ -142,7 +142,47 @@
   `fundamentals-refresh`); options_capability.py (in option manifests); ml/ research-only foundation; synthetic E2E
   lifecycle test with a no-network guard; 8 knowledge topics with metadata. 934 tests pass (904 + 30 skipped without a
   test DB), ruff/format/mypy clean, pip-audit clean. Docs: workspace docs/FINAL_PLATFORM_COMPLETION_REPORT.md.
+- 2026-12-13: Advisor chat M2 (branch feat/advisor-chat): knowledge search `retcom_market/rag/` on Qdrant (local
+  container, `backend/deploy/qdrant.compose.yml`): heading-aware chunks, fastembed dense bge-small + BM25 sparse,
+  RRF hybrid, allow-listed filters, rerank, citations, freshness; manifest `advisor.kb_documents/kb_ingest_runs`
+  (migration 0009, test DB only); `bin/kb index|search|eval|status`. Golden set 163 Qs: hybrid R@5 0.976 / MRR
+  0.894 vs grep 0.957 / 0.854. First full index: 2,370 chunks, 16 min, 1.2 GB RAM. catalog.json regenerated
+  (8 files were missing). Docs: workspace docs/advisor-chat/.
+- 2026-12-13: Advisor chat M3: `retcom_market/specialists/` — specialist-result.v1 contract (facts with sources,
+  levels only from calculations, failures carry no analysis), pure adapters: technical (indicators, trend, fractal
+  swing levels, ATR/structure stops), fundamental (PIT row, factor_v1, red flags), news (items + event risk, never
+  directional), options (PCR, max pain, OI walls, IV rank, debit spreads), fund+tech (F+T thresholds, disagreement);
+  async runner (timeout, cancel, concurrency, safe error codes); capabilities from the agent registry. 28 tests.
+- 2026-12-13: Advisor chat M4 (SM part): `retcom_market/validation/calc.py` — risk_reward (tick-rounded R
+  multiples), position_size (same rule as advisor.risk: risk% budget covers loss to stop + round-trip costs,
+  max position cap), option_payoff (1-4 legs, exact breakevens, unlimited detection). 15 tests.
+- 2026-12-13: Advisor chat M5: validation engine `retcom_market/validation/` (validation-result.v1). Verdicts
+  ok < conditional < no_suitable_setup < conflicting_evidence < insufficient_data < rejected (worst wins; a
+  warning never upgrades). Checks: provenance and future timestamps, price freshness/consistency, recomputed
+  R:R vs risk.toml minimums, stop ATR band, entry vs price, ADV floor/impact/order % of ADV, size vs budget,
+  regime fit and freshness, lifecycle eligibility, news events (newscheck windows), stated preferences,
+  contradictions. Ad-hoc ideas are at best "conditional". Post-LLM guards: text_guard (no promises,
+  certainty, probability claims, directives) and grounding (every number must come from tool data).
+  66 new tests.
+- 2026-12-13: Advisor chat M6: `retcom_market/analysis/` — entry_plan (long only; zone/stop/R targets from the
+  technical calculations; config target_r), options_plan (defined-risk debit spreads within the risk budget,
+  liquid legs only), compare (same-session check), portfolio (weights, HHI, open risk, risk.toml caps),
+  attribution (paper vs backtest expectancy interval, Wilson win-rate CI, cost drag, streaks, by regime),
+  screen (knowledge screening checklist; unknown inputs lower coverage, never scored). 10 tests.
+- 2026-12-13: Advisor chat M12: validation fails `technical_usable` when there is neither a plan nor usable price
+  analysis (was labelled conditional). `analysis/replay.py`: point-in-time replay of the chat's entry plan through the
+  strategy engine (full costs, slippage ×0.5/1/2, Wilson CI, by regime, by verdict, gates); research windows only,
+  the holdout raises. CLI `python -m retcom_market.analysis.replay`. Results: docs/advisor-chat/EVALUATION.md.
+- 2026-12-14: `analysis/screen_replay.py`: point-in-time replay of the long-term screen (quarterly rebalance, top
+  picks held N sessions inside the window, delivery charges + slippage, vs NIFTY and vs the screened universe,
+  score-band calibration, coverage per rebalance). Both replay CLIs take `--final --ledger` for the one recorded
+  holdout read (checked before any bar is loaded).
 ## Next
+- Screen replay (`analysis/screen_replay.py`) cannot measure anything on today's fundamentals file: the screen needs
+  4 filed annual results and no company has them before 2025-11-15. Re-run it after a deeper fundamentals-history
+  fetch (FD-3) or once 2026 results mature.
+- Advisor chat: apply SM 0009 to the live DB (after the M1–E deploy, needs approval), then `bin/kb index` without
+  `--dry-run`; schedule an index refresh after knowledge commits.
 - Milestone E decisions (docs/FINAL_PLATFORM_COMPLETION_REPORT.md): re-backtest fund_results_day versions (timing fix);
   supply corporate-action and index/F&O membership files (manual, official); make `fundamentals-history --stage` the
   default; run `md dataset snapshot` before the first bulk run on E code (the 5-day refetch replaces part-day bars).
