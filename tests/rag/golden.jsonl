@@ -1,0 +1,163 @@
+{"id": "g001", "q": "How is RSI calculated and what do the 70 and 30 levels mean?", "expect": ["knowledge/05-technical-analysis/indicators-momentum.md"], "style": "plain"}
+{"id": "g002", "q": "rsi kya hai bhai, overbought matlab?", "expect": ["knowledge/05-technical-analysis/indicators-momentum.md"], "style": "informal"}
+{"id": "g003", "q": "macd crossover kaise kaam karta hai", "expect": ["knowledge/05-technical-analysis/indicators-momentum.md"], "style": "informal"}
+{"id": "g004", "q": "ADX trend strength reading", "expect": ["knowledge/05-technical-analysis/indicators-momentum.md"], "style": "keyword"}
+{"id": "g005", "q": "What is the difference between a simple and an exponential moving average?", "expect": ["knowledge/05-technical-analysis/indicators-moving-averages.md"], "style": "plain"}
+{"id": "g006", "q": "golden cross death cross 50 200", "expect": ["knowledge/05-technical-analysis/indicators-moving-averages.md"], "style": "keyword"}
+{"id": "g007", "q": "How do I use ATR to set a stop loss?", "expect": ["knowledge/05-technical-analysis/indicators-volatility-volume.md", "knowledge/05-technical-analysis/stop-loss-and-targets.md"], "style": "plain"}
+{"id": "g008", "q": "bollinger band squeeze", "expect": ["knowledge/05-technical-analysis/indicators-volatility-volume.md"], "style": "keyword"}
+{"id": "g009", "q": "stoploss kaha lagau swing trade me aur target kaise nikale", "expect": ["knowledge/05-technical-analysis/stop-loss-and-targets.md", "knowledge/20-recommendation-playbooks/swing-positional-playbook.md"], "style": "informal"}
+{"id": "g010", "q": "How much of my capital should I risk on one trade?", "expect": ["knowledge/05-technical-analysis/risk-management-position-sizing.md", "knowledge/16-risk-and-portfolio/risk-of-ruin-and-drawdown-control.md"], "style": "plain"}
+{"id": "g011", "q": "Kelly criterion position size", "expect": ["knowledge/05-technical-analysis/risk-management-position-sizing.md"], "style": "keyword"}
+{"id": "g012", "q": "What do hammer and bullish engulfing candles tell me?", "expect": ["knowledge/05-technical-analysis/candlestick-patterns.md"], "style": "plain"}
+{"id": "g013", "q": "head and shoulders target measurement", "expect": ["knowledge/05-technical-analysis/chart-patterns.md"], "style": "keyword"}
+{"id": "g014", "q": "cup and handle breakout pattern", "expect": ["knowledge/05-technical-analysis/chart-patterns.md"], "style": "keyword"}
+{"id": "g015", "q": "What is the central pivot range used by intraday traders?", "expect": ["knowledge/05-technical-analysis/cpr-ichimoku-elliott-alt-charts.md"], "style": "plain"}
+{"id": "g016", "q": "ichimoku cloud kumo tenkan kijun", "expect": ["knowledge/05-technical-analysis/cpr-ichimoku-elliott-alt-charts.md"], "style": "keyword"}
+{"id": "g017", "q": "renko and heikin ashi charts", "expect": ["knowledge/05-technical-analysis/cpr-ichimoku-elliott-alt-charts.md"], "style": "keyword"}
+{"id": "g018", "q": "Does technical analysis actually work after costs?", "expect": ["knowledge/05-technical-analysis/evidence-and-backtesting.md", "knowledge/05-technical-analysis/strategy-comparison.md"], "style": "plain"}
+{"id": "g019", "q": "Why does RSI keep showing overbought in a strong uptrend?", "expect": ["knowledge/05-technical-analysis/indicator-failure-cases.md"], "style": "plain"}
+{"id": "g020", "q": "weekly trend daily entry multi timeframe", "expect": ["knowledge/05-technical-analysis/multi-timeframe-analysis.md"], "style": "keyword"}
+{"id": "g021", "q": "How do I read market depth and the order book?", "expect": ["knowledge/05-technical-analysis/order-flow.md", "knowledge/18-market-microstructure/liquidity-spread-slippage.md"], "style": "plain"}
+{"id": "g022", "q": "higher highs higher lows breakout retest market structure", "expect": ["knowledge/05-technical-analysis/price-action.md", "knowledge/05-technical-analysis/smart-money-concepts.md"], "style": "keyword"}
+{"id": "g023", "q": "order block fair value gap SMC", "expect": ["knowledge/05-technical-analysis/smart-money-concepts.md"], "style": "keyword"}
+{"id": "g024", "q": "support becomes resistance after a break, why?", "expect": ["knowledge/05-technical-analysis/support-resistance-trend-volume.md"], "style": "plain"}
+{"id": "g025", "q": "What is the difference between intraday, swing and positional setups?", "expect": ["knowledge/05-technical-analysis/trading-setups.md"], "style": "plain"}
+{"id": "g026", "q": "point of control value area volume profile", "expect": ["knowledge/05-technical-analysis/volume-and-market-profile.md"], "style": "keyword"}
+{"id": "g027", "q": "advance decline ratio breadth", "expect": ["knowledge/05-technical-analysis/breadth-and-relative-strength.md"], "style": "keyword"}
+{"id": "g028", "q": "How do I find stocks stronger than the Nifty?", "expect": ["knowledge/05-technical-analysis/breadth-and-relative-strength.md"], "style": "plain"}
+{"id": "g029", "q": "What are ex-date and record date for a dividend?", "expect": ["knowledge/01-history-and-basics/corporate-actions.md"], "style": "plain"}
+{"id": "g030", "q": "bonus vs split kya fark hai", "expect": ["knowledge/01-history-and-basics/corporate-actions.md"], "style": "informal"}
+{"id": "g031", "q": "What is cost of carry in futures pricing?", "expect": ["knowledge/01-history-and-basics/futures.md", "knowledge/14-derivatives/futures-pricing-basis-rollover.md"], "style": "plain"}
+{"id": "g032", "q": "futures rollover basis convergence at expiry", "expect": ["knowledge/14-derivatives/futures-pricing-basis-rollover.md"], "style": "keyword"}
+{"id": "g033", "q": "call option and put option basics for a beginner", "expect": ["knowledge/01-history-and-basics/options.md"], "style": "plain"}
+{"id": "g034", "q": "iron condor vs short strangle risk", "expect": ["knowledge/01-history-and-basics/option-strategies.md", "knowledge/14-derivatives/option-strategy-selection-and-risk.md", "knowledge/20-recommendation-playbooks/options-playbook.md", "knowledge/ai/options-analytics/options-strategy-backtesting-and-risk.md"], "style": "keyword"}
+{"id": "g035", "q": "What is the difference between a limit order, market order and SL-M?", "expect": ["knowledge/01-history-and-basics/order-types.md"], "style": "plain"}
+{"id": "g036", "q": "MIS CNC NRML product types", "expect": ["knowledge/01-history-and-basics/order-types.md"], "style": "keyword"}
+{"id": "g037", "q": "What charges do I pay on an intraday trade: STT, stamp duty, brokerage?", "expect": ["knowledge/01-history-and-basics/taxes-and-costs.md", "knowledge/ai/trading-systems/execution-costs-paper-and-live-safety.md"], "style": "plain"}
+{"id": "g038", "q": "f&o loss pe tax kaise lagta hai, audit chahiye kya", "expect": ["knowledge/01-history-and-basics/trading-income-tax.md"], "style": "informal"}
+{"id": "g039", "q": "Is intraday profit speculative business income?", "expect": ["knowledge/01-history-and-basics/trading-income-tax.md"], "style": "plain"}
+{"id": "g040", "q": "upper circuit price band ASM GSM", "expect": ["knowledge/02-official-sources/circuit-limits-and-surveillance.md"], "style": "keyword"}
+{"id": "g041", "q": "What changed in SEBI's F&O rules in 2024 for weekly expiries and lot sizes?", "expect": ["knowledge/02-official-sources/fo-rules.md"], "style": "plain"}
+{"id": "g042", "q": "SPAN exposure peak margin", "expect": ["knowledge/02-official-sources/margin-rules.md"], "style": "keyword"}
+{"id": "g043", "q": "NSE market timings and pre-open session", "expect": ["knowledge/02-official-sources/trading-hours-and-sessions.md", "knowledge/18-market-microstructure/auctions-sessions-closing-price.md"], "style": "plain"}
+{"id": "g044", "q": "How does an RBI repo rate change affect the stock market?", "expect": ["knowledge/02-official-sources/rbi-and-macro.md", "knowledge/13-economics-macro/monetary-policy-and-rates.md"], "style": "plain"}
+{"id": "g045", "q": "How do I file a complaint against my broker with SEBI?", "expect": ["knowledge/02-official-sources/sebi-overview.md", "knowledge/02-official-sources/investor-education.md"], "style": "plain"}
+{"id": "g046", "q": "T+1 settlement CDSL NSDL depository", "expect": ["knowledge/01-history-and-basics/market-infrastructure.md"], "style": "keyword"}
+{"id": "g047", "q": "How is the Nifty 50 index built? free float", "expect": ["knowledge/01-history-and-basics/segments-and-indices.md"], "style": "plain"}
+{"id": "g048", "q": "How do I read a balance sheet, P&L and cash flow statement?", "expect": ["knowledge/03-fundamental-analysis/financial-statements.md"], "style": "plain"}
+{"id": "g049", "q": "ROCE ROE debt to equity formula", "expect": ["knowledge/03-fundamental-analysis/key-ratios.md"], "style": "keyword"}
+{"id": "g050", "q": "What are the red flags for poor earnings quality?", "expect": ["knowledge/03-fundamental-analysis/earnings-quality-red-flags.md"], "style": "plain"}
+{"id": "g051", "q": "profit badh raha hai par cash flow nahi, red flag?", "expect": ["knowledge/03-fundamental-analysis/earnings-quality-red-flags.md"], "style": "informal"}
+{"id": "g052", "q": "What is an economic moat and how do I spot one?", "expect": ["knowledge/03-fundamental-analysis/moat.md"], "style": "plain"}
+{"id": "g053", "q": "promoter pledge governance management integrity", "expect": ["knowledge/03-fundamental-analysis/management-quality.md", "knowledge/03-fundamental-analysis/earnings-quality-red-flags.md"], "style": "keyword"}
+{"id": "g054", "q": "DCF vs PE multiple valuation", "expect": ["knowledge/03-fundamental-analysis/valuation-methods.md"], "style": "keyword"}
+{"id": "g055", "q": "How do I read quarterly results, YoY versus QoQ?", "expect": ["knowledge/03-fundamental-analysis/quarterly-results.md"], "style": "plain"}
+{"id": "g056", "q": "fundamental screener hard filters quality score", "expect": ["knowledge/03-fundamental-analysis/screening-checklist.md"], "style": "keyword"}
+{"id": "g057", "q": "What is operating leverage and break-even point?", "expect": ["knowledge/03-fundamental-analysis/break-even-analysis.md"], "style": "plain"}
+{"id": "g058", "q": "BRSR ESG disclosure India", "expect": ["knowledge/03-fundamental-analysis/esg-and-brsr.md"], "style": "keyword"}
+{"id": "g059", "q": "accrual accounting Ind AS basics", "expect": ["knowledge/03-fundamental-analysis/accounting-basics.md"], "style": "keyword"}
+{"id": "g060", "q": "How do I analyse an industry or sector before picking stocks?", "expect": ["knowledge/03-fundamental-analysis/sector-analysis.md"], "style": "plain"}
+{"id": "g061", "q": "Graham and Buffett margin of safety", "expect": ["knowledge/04-legendary-investors/global-greats.md", "knowledge/04-legendary-investors/common-principles.md"], "style": "keyword"}
+{"id": "g062", "q": "How did Rakesh Jhunjhunwala invest?", "expect": ["knowledge/04-legendary-investors/rakesh-jhunjhunwala.md"], "style": "plain"}
+{"id": "g063", "q": "vijay kedia SMILE formula", "expect": ["knowledge/04-legendary-investors/vijay-kedia.md"], "style": "keyword"}
+{"id": "g064", "q": "Radhakishan Damani DMart", "expect": ["knowledge/04-legendary-investors/radhakishan-damani.md"], "style": "keyword"}
+{"id": "g065", "q": "porinju small cap contrarian", "expect": ["knowledge/04-legendary-investors/porinju-veliyath.md"], "style": "keyword"}
+{"id": "g066", "q": "Soros reflexivity global macro", "expect": ["knowledge/04-legendary-investors/global-macro-contrarian-index.md"], "style": "keyword"}
+{"id": "g067", "q": "What happened in the March 2020 COVID crash in India?", "expect": ["knowledge/06-crises-and-cycles/covid-2020.md"], "style": "plain"}
+{"id": "g068", "q": "harshad mehta scam 1992", "expect": ["knowledge/06-crises-and-cycles/harshad-mehta-1992.md"], "style": "keyword"}
+{"id": "g069", "q": "Satyam accounting fraud", "expect": ["knowledge/06-crises-and-cycles/satyam-2009.md"], "style": "keyword"}
+{"id": "g070", "q": "IL&FS default and the NBFC crisis", "expect": ["knowledge/06-crises-and-cycles/ilfs-2018.md"], "style": "keyword"}
+{"id": "g071", "q": "2008 Lehman global financial crisis", "expect": ["knowledge/06-crises-and-cycles/global-financial-crisis-2008.md"], "style": "keyword"}
+{"id": "g072", "q": "How long do bull and bear markets usually last?", "expect": ["knowledge/06-crises-and-cycles/market-cycles.md"], "style": "plain"}
+{"id": "g073", "q": "demonetisation effect on markets", "expect": ["knowledge/06-crises-and-cycles/demonetisation-2016.md"], "style": "keyword"}
+{"id": "g074", "q": "ketan parekh scam", "expect": ["knowledge/06-crises-and-cycles/ketan-parekh-2001.md"], "style": "keyword"}
+{"id": "g075", "q": "What lessons do past crashes teach about leverage?", "expect": ["knowledge/06-crises-and-cycles/lessons.md"], "style": "plain"}
+{"id": "g076", "q": "Why do bond prices fall when yields rise?", "expect": ["knowledge/07-other-instruments/bonds-and-gsecs.md"], "style": "plain"}
+{"id": "g077", "q": "MCX crude futures trading", "expect": ["knowledge/07-other-instruments/commodity-derivatives.md", "knowledge/20-recommendation-playbooks/commodities-playbook.md"], "style": "keyword"}
+{"id": "g078", "q": "USDINR currency futures", "expect": ["knowledge/07-other-instruments/currency-derivatives.md"], "style": "keyword"}
+{"id": "g079", "q": "How should I evaluate an IPO, fresh issue versus offer for sale?", "expect": ["knowledge/07-other-instruments/ipo-analysis.md"], "style": "plain"}
+{"id": "g080", "q": "best mutual fund kaise choose kare rolling return se", "expect": ["knowledge/07-other-instruments/mutual-fund-selection.md"], "style": "informal"}
+{"id": "g081", "q": "ETF vs index fund tracking error", "expect": ["knowledge/07-other-instruments/mutual-funds-etfs.md"], "style": "keyword"}
+{"id": "g082", "q": "loss aversion and confirmation bias in investing", "expect": ["knowledge/08-behaviour-and-compliance/behavioural-finance.md"], "style": "plain"}
+{"id": "g083", "q": "Do I need SEBI registration to publish stock tips in an app?", "expect": ["knowledge/08-behaviour-and-compliance/sebi-ra-ia-compliance.md"], "style": "plain"}
+{"id": "g084", "q": "revenge trading tilt discipline", "expect": ["knowledge/08-behaviour-and-compliance/trading-psychology.md"], "style": "keyword"}
+{"id": "g085", "q": "CAN SLIM and Minervini VCP", "expect": ["knowledge/09-global-traders/growth-momentum-traders.md"], "style": "keyword"}
+{"id": "g086", "q": "turtle traders rules", "expect": ["knowledge/09-global-traders/trend-followers.md"], "style": "keyword"}
+{"id": "g087", "q": "Jim Simons Renaissance", "expect": ["knowledge/09-global-traders/short-term-and-quant-traders.md"], "style": "keyword"}
+{"id": "g088", "q": "How do US markets and GIFT Nifty affect India's open?", "expect": ["knowledge/10-global-markets/global-factors-india.md", "knowledge/us/INDIA-VS-US.md"], "style": "plain"}
+{"id": "g089", "q": "FII selling and a strong dollar, what happens to Nifty?", "expect": ["knowledge/10-global-markets/global-factors-india.md"], "style": "plain"}
+{"id": "g090", "q": "Japan TOPIX Nikkei", "expect": ["knowledge/10-global-markets/japan-market.md"], "style": "keyword"}
+{"id": "g091", "q": "copper price and metal stocks", "expect": ["knowledge/11-commodities/base-metals.md", "knowledge/11-commodities/commodity-market-linkages.md"], "style": "keyword"}
+{"id": "g092", "q": "crude oil badhne se kaunse sectors girte hai", "expect": ["knowledge/11-commodities/commodity-market-linkages.md", "knowledge/11-commodities/crude-oil-natural-gas.md"], "style": "informal"}
+{"id": "g093", "q": "What drives gold and silver prices?", "expect": ["knowledge/11-commodities/gold-silver.md"], "style": "plain"}
+{"id": "g094", "q": "Give me a step by step method to analyse a company", "expect": ["knowledge/12-company-analysis/analysis-method.md"], "style": "plain"}
+{"id": "g095", "q": "Reliance TCS HDFC Bank case study", "expect": ["knowledge/12-company-analysis/case-studies-india.md"], "style": "keyword"}
+{"id": "g096", "q": "failed breakout and gap down trading cases", "expect": ["knowledge/12-company-analysis/trading-case-studies.md"], "style": "keyword"}
+{"id": "g097", "q": "CPI inflation and GDP high frequency indicators", "expect": ["knowledge/13-economics-macro/growth-and-inflation.md"], "style": "keyword"}
+{"id": "g098", "q": "How does the Union Budget affect sectors?", "expect": ["knowledge/13-economics-macro/fiscal-policy-and-budget.md", "knowledge/13-economics-macro/macro-sector-impact-matrix.md"], "style": "plain"}
+{"id": "g099", "q": "Which sectors benefit when interest rates fall?", "expect": ["knowledge/13-economics-macro/macro-sector-impact-matrix.md", "knowledge/13-economics-macro/monetary-policy-and-rates.md"], "style": "plain"}
+{"id": "g100", "q": "yield curve inversion meaning", "expect": ["knowledge/13-economics-macro/monetary-policy-and-rates.md"], "style": "keyword"}
+{"id": "g101", "q": "What is IV rank and how is it different from historical volatility?", "expect": ["knowledge/14-derivatives/implied-volatility.md"], "style": "plain"}
+{"id": "g102", "q": "option chain me PCR aur max pain kaise padhe", "expect": ["knowledge/14-derivatives/oi-and-option-chain-analysis.md"], "style": "informal"}
+{"id": "g103", "q": "long buildup short covering open interest", "expect": ["knowledge/14-derivatives/oi-and-option-chain-analysis.md"], "style": "keyword"}
+{"id": "g104", "q": "delta gamma theta vega explained", "expect": ["knowledge/14-derivatives/option-greeks-in-depth.md"], "style": "keyword"}
+{"id": "g105", "q": "Black Scholes option pricing", "expect": ["knowledge/14-derivatives/option-pricing-models.md", "knowledge/ai/options-analytics/pricing-greeks-and-volatility-surface.md"], "style": "keyword"}
+{"id": "g106", "q": "When should I buy options and when should I sell them?", "expect": ["knowledge/14-derivatives/option-strategy-selection-and-risk.md", "knowledge/20-recommendation-playbooks/options-playbook.md"], "style": "plain"}
+{"id": "g107", "q": "bank NIM NPA credit cost", "expect": ["knowledge/15-sectors/banks-nbfc-insurance.md"], "style": "keyword"}
+{"id": "g108", "q": "IT services deal wins and attrition", "expect": ["knowledge/15-sectors/it-services.md"], "style": "keyword"}
+{"id": "g109", "q": "pharma USFDA generics", "expect": ["knowledge/15-sectors/pharma-healthcare.md"], "style": "keyword"}
+{"id": "g110", "q": "two wheeler and passenger vehicle sales", "expect": ["knowledge/15-sectors/auto-and-ancillaries.md"], "style": "keyword"}
+{"id": "g111", "q": "defence order book and railway stocks", "expect": ["knowledge/15-sectors/defence-railways-shipbuilding.md"], "style": "keyword"}
+{"id": "g112", "q": "cement capex infrastructure stocks", "expect": ["knowledge/15-sectors/infra-capital-goods-cement-realty.md"], "style": "keyword"}
+{"id": "g113", "q": "FMCG rural demand volume growth", "expect": ["knowledge/15-sectors/fmcg-consumer-retail.md"], "style": "keyword"}
+{"id": "g114", "q": "How should I split money between equity, debt and gold?", "expect": ["knowledge/16-risk-and-portfolio/portfolio-allocation.md"], "style": "plain"}
+{"id": "g115", "q": "risk of ruin and drawdown control", "expect": ["knowledge/16-risk-and-portfolio/risk-of-ruin-and-drawdown-control.md"], "style": "keyword"}
+{"id": "g116", "q": "trailing stop and scaling out of a winning trade", "expect": ["knowledge/16-risk-and-portfolio/trade-management.md"], "style": "plain"}
+{"id": "g117", "q": "turn of the month effect seasonality India", "expect": ["knowledge/17-quant/calendar-anomalies-india.md"], "style": "keyword"}
+{"id": "g118", "q": "momentum and quality factor investing in India", "expect": ["knowledge/17-quant/factor-investing-india.md", "knowledge/ai/quant-finance/cross-sectional-ranking-and-factor-models.md"], "style": "keyword"}
+{"id": "g119", "q": "pairs trading cointegration", "expect": ["knowledge/17-quant/mean-reversion-and-pairs.md", "knowledge/ai/time-series/var-vecm-cointegration.md"], "style": "keyword"}
+{"id": "g120", "q": "How do I know my backtest is not overfitted? walk-forward", "expect": ["knowledge/17-quant/robustness-testing.md", "knowledge/ai/trading-systems/robustness-walk-forward-stress-monte-carlo.md", "knowledge/ai/machine-learning/validation-and-leakage.md"], "style": "plain"}
+{"id": "g121", "q": "sharpe sortino max drawdown profit factor", "expect": ["knowledge/17-quant/strategy-evaluation-metrics.md"], "style": "keyword"}
+{"id": "g122", "q": "fat tails and volatility clustering in returns", "expect": ["knowledge/17-quant/statistics-for-markets.md"], "style": "keyword"}
+{"id": "g123", "q": "closing auction session closing price", "expect": ["knowledge/18-market-microstructure/auctions-sessions-closing-price.md"], "style": "keyword"}
+{"id": "g124", "q": "block deal vs bulk deal", "expect": ["knowledge/18-market-microstructure/block-bulk-and-special-windows.md"], "style": "keyword"}
+{"id": "g125", "q": "impact cost and slippage on illiquid stocks", "expect": ["knowledge/18-market-microstructure/liquidity-spread-slippage.md", "knowledge/ai/trading-systems/execution-costs-paper-and-live-safety.md"], "style": "plain"}
+{"id": "g126", "q": "How do I adjust historical prices for splits and bonuses?", "expect": ["knowledge/19-events/corporate-action-adjustments.md"], "style": "plain"}
+{"id": "g127", "q": "how do stocks react after results, surprise vs expectations", "expect": ["knowledge/19-events/results-season-playbook.md"], "style": "plain"}
+{"id": "g128", "q": "recurring market events calendar expiry RBI policy", "expect": ["knowledge/19-events/event-calendar.md", "knowledge/news/economic-calendar.md"], "style": "keyword"}
+{"id": "g129", "q": "intraday trading rules for retail", "expect": ["knowledge/20-recommendation-playbooks/intraday-playbook.md"], "style": "plain"}
+{"id": "g130", "q": "long term investing filter rank buy price", "expect": ["knowledge/20-recommendation-playbooks/long-term-investing-playbook.md"], "style": "keyword"}
+{"id": "g131", "q": "recommendation record schema entry stop target confidence", "expect": ["knowledge/20-recommendation-playbooks/recommendation-framework.md"], "style": "keyword"}
+{"id": "g132", "q": "How do I calculate CAGR and XIRR?", "expect": ["knowledge/21-investing/return-calculations.md", "knowledge/ai/foundations/financial-math-and-risk-statistics.md"], "style": "plain"}
+{"id": "g133", "q": "emergency fund term insurance before investing", "expect": ["knowledge/21-investing/personal-financial-planning.md"], "style": "keyword"}
+{"id": "g134", "q": "bull base bear case investment thesis", "expect": ["knowledge/22-equity-research/research-report-templates.md"], "style": "keyword"}
+{"id": "g135", "q": "bhavcopy delivery percentage data", "expect": ["knowledge/23-financial-data/data-engineering.md"], "style": "keyword"}
+{"id": "g136", "q": "SEBI rules for retail algo trading, algo ID", "expect": ["knowledge/24-algo-trading/sebi-retail-algo-framework.md"], "style": "plain"}
+{"id": "g137", "q": "Can XGBoost predict stock returns?", "expect": ["knowledge/25-ai-ml/ml-for-markets.md", "knowledge/ai/machine-learning/tree-ensembles-and-boosting.md"], "style": "plain"}
+{"id": "g138", "q": "efficient market hypothesis and anomalies", "expect": ["knowledge/26-advanced-concepts/market-efficiency-and-smart-beta.md"], "style": "keyword"}
+{"id": "g139", "q": "black swan tail risk", "expect": ["knowledge/26-advanced-concepts/tail-and-systemic-risk.md"], "style": "keyword"}
+{"id": "g140", "q": "Which website should I use for which market data?", "expect": ["knowledge/27-platforms/research-platforms.md"], "style": "plain"}
+{"id": "g141", "q": "GARCH volatility model", "expect": ["knowledge/ai/time-series/garch-family.md", "knowledge/ai/quant-finance/volatility-forecasting.md"], "style": "keyword"}
+{"id": "g142", "q": "ARIMA forecasting", "expect": ["knowledge/ai/time-series/arima-family.md"], "style": "keyword"}
+{"id": "g143", "q": "Kalman filter", "expect": ["knowledge/ai/time-series/state-space-kalman-bsts.md"], "style": "keyword"}
+{"id": "g144", "q": "hidden markov model market regime", "expect": ["knowledge/ai/machine-learning/regime-detection-hmm-and-bayesian.md"], "style": "keyword"}
+{"id": "g145", "q": "look-ahead bias and purged cross validation", "expect": ["knowledge/ai/machine-learning/validation-and-leakage.md"], "style": "keyword"}
+{"id": "g146", "q": "SHAP explainability probability calibration", "expect": ["knowledge/ai/governance/explainability-calibration-uncertainty.md"], "style": "keyword"}
+{"id": "g147", "q": "FinBERT news sentiment", "expect": ["knowledge/ai/nlp/financial-sentiment-and-finbert.md"], "style": "keyword"}
+{"id": "g148", "q": "LangGraph or a custom orchestrator?", "expect": ["knowledge/ai/frameworks/framework-selection.md", "knowledge/ai/frameworks/langgraph.md"], "style": "plain"}
+{"id": "g149", "q": "LLM provider fallback and model routing", "expect": ["knowledge/ai/llms/provider-abstraction-routing-reliability.md"], "style": "keyword"}
+{"id": "g150", "q": "BM25 dense hybrid search RRF reranking", "expect": ["knowledge/ai/rag/retrieval-hybrid-reranking-query.md"], "style": "keyword"}
+{"id": "g151", "q": "How should markdown with tables be chunked for RAG?", "expect": ["knowledge/ai/rag/ingestion-parsing-chunking.md"], "style": "plain"}
+{"id": "g152", "q": "recall@k MRR nDCG for RAG evaluation", "expect": ["knowledge/ai/rag/rag-evaluation-grounding-observability.md"], "style": "keyword"}
+{"id": "g153", "q": "Markowitz efficient frontier", "expect": ["knowledge/ai/quant-finance/portfolio-optimization-and-risk-models.md"], "style": "keyword"}
+{"id": "g154", "q": "pattern day trader rule in the US", "expect": ["knowledge/us/accounts-margin-shorting-settlement.md"], "style": "keyword"}
+{"id": "g155", "q": "How can I invest in US stocks from India under LRS?", "expect": ["knowledge/us/investing-from-india.md"], "style": "plain"}
+{"id": "g156", "q": "US circuit breakers LULD halts", "expect": ["knowledge/us/circuit-breakers-and-halts.md"], "style": "keyword"}
+{"id": "g157", "q": "10-K EDGAR XBRL filings", "expect": ["knowledge/us/filings-and-fundamentals.md", "knowledge/us/free-data-sources.md"], "style": "keyword"}
+{"id": "g158", "q": "demat account kholne ke liye KYC kya chahiye", "expect": ["knowledge/brokers/account-opening.md"], "style": "informal"}
+{"id": "g159", "q": "How do zero-brokerage brokers make money?", "expect": ["knowledge/brokers/revenue-models.md"], "style": "plain"}
+{"id": "g160", "q": "news check before taking a trade", "expect": ["knowledge/news/NEWS-CHECK-WORKFLOW.md"], "style": "keyword"}
+{"id": "g161", "q": "FOMC CPI NFP dates and times", "expect": ["knowledge/news/economic-calendar.md"], "style": "keyword"}
+{"id": "g162", "q": "How does war or geopolitical news move markets?", "expect": ["knowledge/news/news-impact-playbook.md"], "style": "plain"}
+{"id": "g163", "q": "What should the AI do with retrieved knowledge and citations?", "expect": ["knowledge/25-ai-ml/rag-for-financial-knowledge.md", "knowledge/ai/rag/rag-architecture.md"], "style": "plain"}

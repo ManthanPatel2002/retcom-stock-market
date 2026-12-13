@@ -24,6 +24,10 @@ dependencies = [
     "pyarrow==26.0.1",
     # History backfill: Screener Excel import (2026-12-07; reads via defusedxml)
     "openpyxl==3.1.5",
+    # Advisor chat knowledge search (2026-12-13; docs/advisor-chat/DECISIONS.md AC-2)
+    "qdrant-client==1.20.1",
+    "fastembed==0.9.1",
+    "pypdf==7.3.1",
 ]
 
 [project.optional-dependencies]
@@ -48,6 +52,7 @@ where = ["src"]
 "retcom_market.advisor" = ["defaults/*.toml"]
 "retcom_market.sim" = ["defaults/*.toml"]
 "retcom_market.fundamentals" = ["defaults/*.toml"]
+"retcom_market.rag" = ["defaults/*.toml"]
 "retcom_market" = ["py.typed"]
 
 [tool.pytest.ini_options]

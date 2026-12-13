@@ -142,7 +142,15 @@
   `fundamentals-refresh`); options_capability.py (in option manifests); ml/ research-only foundation; synthetic E2E
   lifecycle test with a no-network guard; 8 knowledge topics with metadata. 934 tests pass (904 + 30 skipped without a
   test DB), ruff/format/mypy clean, pip-audit clean. Docs: workspace docs/FINAL_PLATFORM_COMPLETION_REPORT.md.
+- 2026-12-13: Advisor chat M2 (branch feat/advisor-chat): knowledge search `retcom_market/rag/` on Qdrant (local
+  container, `backend/deploy/qdrant.compose.yml`): heading-aware chunks, fastembed dense bge-small + BM25 sparse,
+  RRF hybrid, allow-listed filters, rerank, citations, freshness; manifest `advisor.kb_documents/kb_ingest_runs`
+  (migration 0009, test DB only); `bin/kb index|search|eval|status`. Golden set 163 Qs: hybrid R@5 0.976 / MRR
+  0.894 vs grep 0.957 / 0.854. First full index: 2,370 chunks, 16 min, 1.2 GB RAM. catalog.json regenerated
+  (8 files were missing). Docs: workspace docs/advisor-chat/.
 ## Next
+- Advisor chat: apply SM 0009 to the live DB (after the M1–E deploy, needs approval), then `bin/kb index` without
+  `--dry-run`; schedule an index refresh after knowledge commits.
 - Milestone E decisions (docs/FINAL_PLATFORM_COMPLETION_REPORT.md): re-backtest fund_results_day versions (timing fix);
   supply corporate-action and index/F&O membership files (manual, official); make `fundamentals-history --stage` the
   default; run `md dataset snapshot` before the first bulk run on E code (the 5-day refetch replaces part-day bars).

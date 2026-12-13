@@ -35,7 +35,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="validate knowledge/ai front matter, sources and links")
     sub.add_parser("catalog", help="check, then write knowledge/catalog.json")
+    from retcom_market.rag import cli as rag_cli  # index | search | eval | status (Qdrant)
+
+    rag_cli.add_parsers(sub)
     args = parser.parse_args(argv)
+    if args.command in rag_cli.COMMANDS:
+        return rag_cli.COMMANDS[args.command](args)
 
     root: Path = args.root.resolve()
     report = check_tree(root, datetime.now(KB_TZ).date())

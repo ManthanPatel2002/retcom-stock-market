@@ -15,3 +15,5 @@ data/advisor/
 reports/
 # Market-data runtime (tick recordings, local only)
 data/md/
+# Embedding model cache (bin/kb index)
+data/models/

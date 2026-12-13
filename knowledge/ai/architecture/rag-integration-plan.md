@@ -6,13 +6,13 @@ subdomain: architecture
 topics: [rag-integration, knowledge-ingestion, indexing, catalog, metadata-filtering, retrieval-tool, rollout-plan, evaluation-plan]
 markets: [IN, US, global]
 asset_classes: [multi]
-tech_stack: [postgresql, pgvector, python, sqlalchemy, alembic]
+tech_stack: [postgresql, pgvector, qdrant, fastembed, python, sqlalchemy, alembic]
 doc_type: architecture
 sources: [doc-pgvector, paper-rrf-2009, arxiv-2005.11401, arxiv-2309.15217]
 created: 2026-12-12
-last_verified: 2026-12-12
+last_verified: 2026-12-13
 review_by: 2027-06-12
-version: 1.0.0
+version: 1.1.0
 license: internal
 reliability: medium
 status: draft
@@ -28,6 +28,19 @@ The knowledge base is now **RAG-ready**: every file has a catalog record (`knowl
 `bin/kb catalog`), new `ai/` docs carry validated front matter (`../METADATA-SCHEMA.md`), and a source registry records
 provenance. This plan describes how to turn that into a retrieval tool **without changing how agents work today**
 (they keep reading files by path). It is a plan — **nothing below beyond the catalog and checker is built yet**.
+
+## Update 2026-12-13 — Qdrant chosen instead of pgvector (user decision)
+**[Strategy]** For the advisor chat, the user approved **Qdrant** as the vector store (a local container,
+compose project `retcom-rag`, `backend/deploy/qdrant.compose.yml`). This replaces Phase 2's "Postgres + pgvector, no
+new infrastructure": the deployed Postgres image has no pgvector. Built in `stock-market/src/retcom_market/rag/`:
+- Dense `BAAI/bge-small-en-v1.5` + sparse `Qdrant/bm25` (local ONNX via fastembed), fused with RRF inside Qdrant;
+  allow-listed filters; deterministic rerank ([Fact] bonus, stale penalty, per-document cap).
+- Heading-aware chunks, content-hash upserts, deletes for removed files, a manifest in Postgres
+  (`advisor.kb_documents`, `advisor.kb_ingest_runs`, migration 0009).
+- `bin/kb index|search|eval|status`; golden set `stock-market/tests/rag/golden.jsonl` vs the grep baseline.
+The Phase 4 gate stays: if hybrid search does not beat grep on the golden set, `rag.toml` falls back to
+`mode = "sparse"`. Agents keep reading files by path until the gate passes. Record: `docs/advisor-chat/DECISIONS.md`
+(workspace) AC-2, AC-6.
 
 ## Phase 0 — done (2026-12-12)
 - `knowledge/ai/` tree, metadata schema, source registry.
