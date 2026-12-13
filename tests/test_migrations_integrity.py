@@ -161,6 +161,10 @@ def _seed(url: str) -> None:
         assert out["accepted"], out
 
 
+# Tables that migrations after LIVE_REVISION create (with their row counts after the upgrade).
+NEW_SINCE_LIVE = {"advisor.kb_documents": 0, "advisor.kb_ingest_runs": 0}  # 0009 index manifest
+
+
 @needs_db
 def test_upgrade_from_the_live_revision_keeps_every_row(db_url: str) -> None:
     """Head -> downgrade to the live revision (the live schema: no 0007/0008 changes) -> head."""
@@ -173,6 +177,8 @@ def test_upgrade_from_the_live_revision_keeps_every_row(db_url: str) -> None:
     command.upgrade(cfg, "head")
     after = _counts(db_url)
     assert after.pop("advisor.changes") == before.pop("advisor.changes") + 1  # 0007 audit row
+    added = {k: after.pop(k) for k in set(after) - set(before)}
+    assert added == NEW_SINCE_LIVE  # tables created after the live revision start empty
     assert after == before  # nothing deleted, nothing duplicated
     eng = create_engine(db_url)
     with eng.connect() as c:
