@@ -33,6 +33,7 @@ from retcom_market.backtest import stats
 from retcom_market.backtest.walkforward import Window, wfe, windows
 from retcom_market.fundamentals import freshness
 from retcom_market.sim.rules import SimRules, cost_basis, provenance
+from retcom_market.strategies import checkpoint as ckpt
 from retcom_market.strategies import engine, factors
 from retcom_market.strategies.base import Params, Strategy, check_params, defaults
 
@@ -340,6 +341,7 @@ class WalkForward:
     wfe: float | None = None
     chosen: dict[str, str] = field(default_factory=dict)  # params of the last window
     pbo: float | None = None
+    resumed_windows: int = 0  # windows taken from a checkpoint instead of recomputed
 
 
 def liquidity_sensitivity(
@@ -391,26 +393,46 @@ def walk_forward(
     purge_days: int,
     max_points: int = MAX_GRID,
     execution: engine.Execution = engine.LEGACY,
+    checkpoint: ckpt.Checkpoint | None = None,
 ) -> WalkForward:
+    """``checkpoint``: finished windows are saved after each one and skipped on a rerun with the
+    same key (see ``strategies/checkpoint.py``); the file is removed once the run completes."""
     cands = grid(strat, max_points)
     out = WalkForward(strat.id, n_variants=len(cands))
     is_rs: list[float] = []
     per_variant_oos: list[list[engine.TradeRecord]] = [[] for _ in cands]
-    for w in windows(start, end, train_days, test_days, purge_days=purge_days):
-        best, best_e, best_trades = defaults(strat), float("-inf"), 0
-        for p in cands:
-            tr = engine.run(
-                strat, data, rules, w.train_start, w.train_end, p, execution=execution
-            ).trades
-            ev = expectancy([float(t.r) for t in tr])
-            if ev is not None and len(tr) >= MIN_IS_TRADES and ev > best_e:
-                best, best_e, best_trades = p, ev, len(tr)
-        test = {
-            i: engine.run(
-                strat, data, rules, w.test_start, w.test_end, p, execution=execution
-            ).trades
-            for i, p in enumerate(cands)
-        }
+    done = checkpoint.load(len(cands)) if checkpoint else {}
+    for wi, w in enumerate(windows(start, end, train_days, test_days, purge_days=purge_days)):
+        if wi in done:
+            d = done[wi]
+            best = d.best
+            best_e = float("-inf") if d.best_e is None else d.best_e
+            best_trades = d.best_trades
+            test = dict(enumerate(d.test))
+            out.resumed_windows += 1
+        else:
+            best, best_e, best_trades = defaults(strat), float("-inf"), 0
+            for p in cands:
+                tr = engine.run(
+                    strat, data, rules, w.train_start, w.train_end, p, execution=execution
+                ).trades
+                ev = expectancy([float(t.r) for t in tr])
+                if ev is not None and len(tr) >= MIN_IS_TRADES and ev > best_e:
+                    best, best_e, best_trades = p, ev, len(tr)
+            test = {
+                i: engine.run(
+                    strat, data, rules, w.test_start, w.test_end, p, execution=execution
+                ).trades
+                for i, p in enumerate(cands)
+            }
+            if checkpoint:
+                done[wi] = ckpt.WindowDone(
+                    dict(best),
+                    None if best_e == float("-inf") else best_e,
+                    best_trades,
+                    [list(test[i]) for i in range(len(cands))],
+                )
+                checkpoint.save(done)
         for i, tr in test.items():
             per_variant_oos[i].extend(tr)
         chosen = test[cands.index(best)]
@@ -424,6 +446,8 @@ def walk_forward(
     out.wfe = wfe(out.is_expectancy, out.oos_expectancy)
     if len(cands) >= 2:
         out.pbo = stats.pbo(_period_matrix(per_variant_oos))
+    if checkpoint:
+        checkpoint.clear()
     return out
 
 

@@ -34,6 +34,7 @@ from retcom_market.md import bulk, quality
 from retcom_market.md.registry import Registry
 from retcom_market.md.settings import MdSettings
 from retcom_market.safety import require_paper
+from retcom_market.strategies import checkpoint as ckpt
 from retcom_market.strategies import data as sdata
 from retcom_market.strategies import engine, evaluate, universe
 from retcom_market.strategies.base import Strategy, check_params
@@ -149,6 +150,38 @@ def cmd_backtest(a: argparse.Namespace) -> int:
         return _backtest(a, strat, history, bars_root, snap)
 
 
+def _checkpoint(
+    a: argparse.Namespace,
+    strat: Strategy,
+    data: Any,
+    rules: Any,
+    start: date,
+    end: date,
+    sizes: tuple[int, int, int],
+    ex: Any,
+    snap: dict[str, Any] | None,
+) -> ckpt.Checkpoint | None:
+    """``--resume``: per-window checkpoint under ``<data_dir>/backtests/checkpoints``. Minute
+    strategies need ``--snapshot`` (the key cannot fingerprint lazily loaded minute bars)."""
+    if not a.resume:
+        return None
+    if strat.timeframe == "1m" and snap is None:
+        print("--resume: minute strategies need --snapshot; running without", file=sys.stderr)
+        return None
+    fp = ckpt.data_fingerprint(data) + (f"|snapshot:{snap['id']}" if snap else "")
+    key = ckpt.run_key(
+        strat.id,
+        evaluate.grid(strat),
+        start,
+        end,
+        sizes,
+        ex.describe(),
+        rules.model_dump_json(),
+        fp,
+    )
+    return ckpt.Checkpoint(MdSettings().data_dir() / "backtests" / "checkpoints", key, strat.id)
+
+
 def _backtest(
     a: argparse.Namespace,
     strat: Strategy,
@@ -190,7 +223,10 @@ def _backtest(
         return 0
     if a.walk_forward:
         tr, te, pu = WF[strat.style]
-        wf = evaluate.walk_forward(strat, data, rules, start, end, tr, te, pu, execution=ex)
+        cp = _checkpoint(a, strat, data, rules, start, end, (tr, te, pu), ex, snap)
+        wf = evaluate.walk_forward(
+            strat, data, rules, start, end, tr, te, pu, execution=ex, checkpoint=cp
+        )
         rep = evaluate.report(wf.oos_trades, strat.style, wf.n_variants, wf.pbo)
         rep["walk_forward"] = {
             "windows": wf.windows,
@@ -198,6 +234,7 @@ def _backtest(
             "is_expectancy_r": wf.is_expectancy,
             "oos_expectancy_r": wf.oos_expectancy,
             "wfe": wf.wfe,
+            "resumed_windows": wf.resumed_windows,
             "pbo": wf.pbo,
             "chosen_params": wf.chosen,
         }
@@ -461,6 +498,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     b.add_argument("--technical-only", action="store_true", help="skip the fundamental filter")
     b.add_argument("--param", action="append", default=[], help="name=value (repeatable)")
     b.add_argument("--no-save", action="store_true")
+    b.add_argument(
+        "--resume",
+        action="store_true",
+        help="walk-forward: checkpoint each window and skip finished ones on a rerun",
+    )
     b.add_argument(
         "--fund-legacy-zero",
         choices=["as_reported", "missing"],
