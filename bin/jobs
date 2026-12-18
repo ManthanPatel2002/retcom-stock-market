@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Wrapper: stock-market/bin/jobs worker|enqueue|list|cancel|pause|resume|retry|schedule (paper only)
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec "$here/.venv/bin/python" -m retcom_market.jobs "$@"

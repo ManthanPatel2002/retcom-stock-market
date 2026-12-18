@@ -171,6 +171,8 @@ NEW_SINCE_LIVE = {
     "advisor.scan_runs": 0,
     "advisor.opportunities": 0,
     "advisor.opportunity_events": 0,
+    "advisor.jobs": 0,  # 0012 job queue
+    "advisor.job_workers": 0,
 }
 
 

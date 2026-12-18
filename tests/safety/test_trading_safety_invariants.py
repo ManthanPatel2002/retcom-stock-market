@@ -142,6 +142,7 @@ def test_trading_mode_defaults_to_paper_and_refuses_anything_else() -> None:
         "retcom_market.advisor.cli",
         "retcom_market.md.__main__",
         "retcom_market.scanner.__main__",
+        "retcom_market.jobs.__main__",
     ],
 )
 def test_entry_points_refuse_to_start_outside_paper_mode(

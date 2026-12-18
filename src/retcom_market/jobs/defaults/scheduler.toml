@@ -1,0 +1,47 @@
+# IST schedule for the job worker (market-intelligence Phase 5). Each [[job]] is queued once per
+# slot; the dedupe key "sched:<name>:<date>T<time>" stops repeats after a restart.
+#
+# days: trading (NSE trading day by advisor/defaults/rules.toml holidays) | weekdays | daily |
+#       a list like ["sat"].  at = "HH:MM", or every_min + between = ["HH:MM", "HH:MM"].
+# Times follow the existing timers: daily bars land with retcom-md-bulk at 20:45 IST.
+# No intraday scan entries: the intraday scanner is not built (feature matrix row 8).
+
+[[job]]
+name = "provider_health"
+kind = "provider_health"
+days = "daily"
+every_min = 30
+between = ["07:00", "22:00"]
+
+[[job]]
+name = "opp_monitor"
+kind = "opp_monitor"
+days = "trading"
+every_min = 15
+between = ["09:30", "15:30"]
+
+[[job]]
+name = "scan_eod"
+kind = "scan_eod"
+days = "trading"
+at = "21:05"
+
+# retcom-md-bulk may still be running at 21:05; the late slot is cheap (the scan cursor skips
+# a strategy when no new bar day arrived) and picks up a slow download.
+[[job]]
+name = "scan_eod_late"
+kind = "scan_eod"
+days = "trading"
+at = "23:30"
+
+[[job]]
+name = "coverage_refresh"
+kind = "coverage_refresh"
+days = "trading"
+at = "21:40"
+
+[[job]]
+name = "prune"
+kind = "prune"
+days = "daily"
+at = "03:10"

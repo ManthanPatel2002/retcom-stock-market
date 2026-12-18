@@ -25,6 +25,7 @@ from sqlalchemy import (
     String,
     create_engine,
     event,
+    text,
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
@@ -458,6 +459,61 @@ Index(
     Opportunity.side,
 )
 Index("ix_advisor_opportunity_events_opp", OpportunityEvent.opportunity_id)
+
+
+ACTIVE_JOB = "status IN ('queued', 'running', 'paused')"
+
+
+class Job(Base):
+    """One unit of background work (``jobs/``). Claimed with ``FOR UPDATE SKIP LOCKED``; a lease
+    + heartbeat lets a restarted worker take back work whose worker died. ``dedupe_key`` is unique
+    among active jobs, so the same work is never queued twice."""
+
+    __tablename__ = "jobs"
+    __table_args__ = (
+        Index("ix_advisor_jobs_status_priority", "status", "priority", "run_after"),
+        Index("ix_advisor_jobs_kind_created", "kind", "created_at"),
+        Index(
+            "uq_advisor_jobs_dedupe_active",
+            "dedupe_key",
+            unique=True,
+            postgresql_where=text(ACTIVE_JOB),
+            sqlite_where=text(ACTIVE_JOB),
+        ),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    klass: Mapped[str] = mapped_column(String(12))  # monitor | scan | ingest | ... (jobs.toml)
+    priority: Mapped[int] = mapped_column(Integer)  # lower runs first
+    status: Mapped[str] = mapped_column(String(10))  # queued|running|paused|done|failed|cancelled
+    dedupe_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    progress: Mapped[int] = mapped_column(Integer, default=0)  # 0..100
+    progress_note: Mapped[str] = mapped_column(String(120), default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3)
+    run_after: Mapped[datetime] = mapped_column(UTCDateTime)
+    lease_until: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    worker: Mapped[str] = mapped_column(String(64), default="")
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    error: Mapped[str] = mapped_column(String(200), default="")
+    requested_by: Mapped[str] = mapped_column(String(40), default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class JobWorker(Base):
+    """Worker liveness for the System page: one row per worker name."""
+
+    __tablename__ = "job_workers"
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    heartbeat_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    state: Mapped[str] = mapped_column(String(12))  # running | draining | stopped
+    running: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str] = mapped_column(String(200), default="")
 
 
 def make_engine(url: str) -> Engine:

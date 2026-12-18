@@ -1,0 +1,66 @@
+# Job worker policy (market-intelligence Phase 5). [Strategy] defaults for a 6 GB home machine:
+# change freely in a local copy passed with --config.
+#
+# priority: lower runs first. concurrency: running jobs of the class across all workers.
+# max_load_per_cpu / min_mem_mb: the class waits while the 1-minute load per CPU is above, or
+# MemAvailable is below, the limit (read from /proc; no psutil).
+
+[worker]
+slots = 2            # jobs one worker runs at the same time
+poll_s = 5
+lease_s = 180        # a job whose worker stops heartbeating for this long is taken back
+heartbeat_s = 30
+backoff_base_s = 60  # retry delay: base * 2^(attempt-1), capped
+backoff_max_s = 3600
+retention_days = 30  # finished jobs and closed opportunities' events older than this are pruned
+drain_s = 60         # on SIGTERM: wait this long, then hand running jobs back to the queue
+
+[classes.monitor]
+priority = 10
+concurrency = 1
+max_load_per_cpu = 4.0
+min_mem_mb = 150
+
+[classes.scan]
+priority = 20
+concurrency = 1
+max_load_per_cpu = 2.0
+min_mem_mb = 400
+
+[classes.ingest]
+priority = 30
+concurrency = 1
+max_load_per_cpu = 1.5
+min_mem_mb = 500
+
+[classes.calibration]
+priority = 40
+concurrency = 1
+max_load_per_cpu = 1.5
+min_mem_mb = 500
+
+[classes.backtest]
+priority = 50
+concurrency = 1
+max_load_per_cpu = 1.0
+min_mem_mb = 1200
+nice = 15
+rlimit_as_mb = 2048
+timeout_s = 7200
+
+[classes.maintenance]
+priority = 60
+concurrency = 1
+max_load_per_cpu = 1.0
+min_mem_mb = 300
+
+# kind -> class. A kind not listed here cannot be queued.
+[kinds]
+provider_health = "monitor"
+opp_monitor = "monitor"
+scan_eod = "scan"
+universe = "scan"
+coverage_refresh = "ingest"
+calibration = "calibration"
+backtest = "backtest"
+prune = "maintenance"
