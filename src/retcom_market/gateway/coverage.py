@@ -78,12 +78,21 @@ def _bars_1d(s: Session, now: datetime) -> list[dict[str, Any]]:
     by_id = {r.security_id: r for r in agg}
     newest = max((r.last for r in agg), default=None)
     newest_d = newest.astimezone(IST).date() if newest else None
-    out = []
+    # One row per symbol: a symbol can hold several security rows (new token, series change),
+    # so merge their bars; one row per security would repeat the upsert key.
+    merged: dict[str, tuple[datetime | None, datetime | None, int]] = {}
     for x in s.scalars(select(sec).where(sec.exchange == "NSE", sec.kind == "EQ")).all():
         r = by_id.get(x.security_id)
-        first = r.first.astimezone(IST).date() if r else None
-        last = r.last.astimezone(IST).date() if r else None
-        n = int(r.n) if r else 0
+        f0, l0, n0 = merged.get(x.symbol, (None, None, 0))
+        if r is not None:
+            f0 = r.first if f0 is None else min(f0, r.first)
+            l0 = r.last if l0 is None else max(l0, r.last)
+            n0 += int(r.n)
+        merged[x.symbol] = (f0, l0, n0)
+    out = []
+    for symbol, (f, la, n) in sorted(merged.items()):
+        first = f.astimezone(IST).date() if f else None
+        last = la.astimezone(IST).date() if la else None
         expected = gaps = None
         if first and last and days:
             expected = bisect.bisect_right(days, last) - bisect.bisect_left(days, first)
@@ -91,10 +100,10 @@ def _bars_1d(s: Session, now: datetime) -> list[dict[str, Any]]:
         yrs = _years(first, last)
         out.append(
             {
-                "symbol": x.symbol,
+                "symbol": symbol,
                 "category": "bars_1d",
                 "source": "hist.candles_1d",
-                "exchange": x.exchange,
+                "exchange": "NSE",
                 "first_date": first,
                 "last_date": last,
                 "rows": n,
