@@ -174,7 +174,7 @@ def test_backtest_argv_is_bounded_and_shell_free() -> None:
     assert any(a.startswith("--as=") for a in argv)
     tail = argv[argv.index("retcom_market.strategies") :]
     assert tail == ["retcom_market.strategies", "backtest", "--id", "tech_pullback",
-                    "--walk-forward", "--param", "rsi_low=40", "--no-save"]  # fmt: skip
+                    "--walk-forward", "--resume", "--param", "rsi_low=40", "--no-save"]  # fmt: skip
 
 
 @pytest.mark.parametrize(

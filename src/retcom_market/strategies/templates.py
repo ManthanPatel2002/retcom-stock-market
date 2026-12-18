@@ -16,7 +16,16 @@ from retcom_market.advisor import indicators as ind
 from retcom_market.advisor.costs import Segment
 from retcom_market.advisor.indicators import Bar
 from retcom_market.strategies import factors as fx
-from retcom_market.strategies.base import Context, Param, Params, Signal, Strategy, Style, Timeframe
+from retcom_market.strategies.base import (
+    Context,
+    Forming,
+    Param,
+    Params,
+    Signal,
+    Strategy,
+    Style,
+    Timeframe,
+)
 from retcom_market.strategies.synth import weekly_expiry
 
 D = Decimal
@@ -121,11 +130,17 @@ class LongTermFT:
         Param("hold", D(120), D(250), D(180), D(10), "max holding (trading days)"),
     )
 
-    def signals(self, ctx: Context, p: Params) -> list[Signal]:
+    @staticmethod
+    def _rebalance_day(ctx: Context) -> bool | None:
+        """First trading day of the month (IST dates: bar ts is IST midnight = UTC previous
+        day). None when the NIFTY series is too short to tell."""
         nb = ctx.index.get("NIFTY", ())
-        # first trading day of the month only (IST dates: bar ts is IST midnight = UTC previous day)
-        if len(nb) < 2 or fx.ist_day(nb[-1]).month == fx.ist_day(nb[-2]).month:
-            return []
+        if len(nb) < 2:
+            return None
+        return fx.ist_day(nb[-1]).month != fx.ist_day(nb[-2]).month
+
+    def _ranked(self, ctx: Context, p: Params) -> list[tuple[Decimal, str, str]]:
+        """The ``top_k`` that pass every filter today, best 12-1 momentum first."""
         ranked: list[tuple[Decimal, str, str]] = []
         for sym, bars in ctx.bars.items():
             if len(bars) < 253 or fx.turnover_cr(bars) < MIN_TURNOVER_CR:
@@ -142,8 +157,30 @@ class LongTermFT:
                     continue
             ranked.append((mom, sym, why))
         ranked.sort(reverse=True)
+        return ranked[: int(p["top_k"])]
+
+    def setup(self, ctx: Context, p: Params) -> list[Forming]:
+        """Between rebalances: today's top ``top_k`` pass every filter; the trigger is the
+        calendar (the next month's first trading day), so there is no price level."""
+        if self._rebalance_day(ctx) is not False:
+            return []
+        return [
+            Forming(
+                sym,
+                "buy",
+                "first trading day of next month (monthly rebalance)",
+                None,
+                (f"12-1 momentum {mom:.1f}%, rank {i} of {int(p['top_k'])}", "above 200-day SMA",
+                 *((why,) if why else ())),
+            )
+            for i, (mom, sym, why) in enumerate(self._ranked(ctx, p), start=1)
+        ]  # fmt: skip
+
+    def signals(self, ctx: Context, p: Params) -> list[Signal]:
+        if not self._rebalance_day(ctx):
+            return []
         out = []
-        for mom, sym, why in ranked[: int(p["top_k"])]:
+        for mom, sym, why in self._ranked(ctx, p):
             c = ctx.bars[sym][-1].close
             entry = fx.tick(c * D("1.02"))  # marketable buy-limit: fills at the next open
             stop = fx.tick(entry * (1 - p["stop_pct"] / 100))

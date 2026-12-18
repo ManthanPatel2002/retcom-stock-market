@@ -158,6 +158,26 @@ def test_longterm_buys_top_k_on_first_trading_day_of_month() -> None:
     assert s.signals(ctx(mid, stocks, {"NIFTY": nifty_mid}, fundamentals=fund), p) == []
 
 
+def test_longterm_forming_between_rebalances_only() -> None:
+    s, p = LongTermFT(), {**defaults(LongTermFT()), "top_k": D(2)}
+    mid, first = date(2024, 7, 10), date(2024, 7, 1)
+    stocks = {
+        f"S{k}": bars_until(mid, 300, lambda i, k=k: 100 + i * (k + 1) / 10) for k in range(4)
+    }
+    stocks["WEAK"] = bars_until(mid, 300, lambda i: 400 - i)  # below SMA200: filtered out
+    fund = {k: GOOD for k in stocks}
+    c = ctx(mid, stocks, {"NIFTY": bars_until(mid, 300, lambda i: 20000 + i)}, fundamentals=fund)
+    forms = s.setup(c, p)
+    assert [f.symbol for f in forms] == ["S3", "S2"]  # the same ranking the rebalance would use
+    assert forms[0].level is None and "next month" in forms[0].waiting_for
+    assert "rank 1 of 2" in forms[0].reasons[0]
+    # On the rebalance day the setup is confirmed by signals(), so nothing is "forming".
+    nifty_first = bars_until(first, 300, lambda i: 20000 + i)
+    on = ctx(first, stocks, {"NIFTY": nifty_first}, fundamentals=fund)
+    assert s.setup(on, p) == []
+    assert s.setup(ctx(mid, stocks, {"NIFTY": []}, fundamentals=fund), p) == []  # cannot tell
+
+
 # ── 3 intraday_news ─────────────────────────────────────────────────────────────────────────────
 def minute_bars(
     day: date, start: Decimal, step: Decimal, n: int = 30, vol: int = 50_000

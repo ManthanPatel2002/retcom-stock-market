@@ -187,7 +187,7 @@ def backtest_argv(p: BacktestP, cfg: JobsCfg) -> list[str]:
         argv += [prlimit, f"--as={c.rlimit_as_mb * 1024 * 1024}", "--"]
     argv += [sys.executable, "-m", "retcom_market.strategies", "backtest", "--id", p.strategy_id]
     if p.walk_forward:
-        argv.append("--walk-forward")
+        argv += ["--walk-forward", "--resume"]  # a retried job continues from its last window
     if p.start:
         argv += ["--start", p.start.isoformat()]
     if p.end:
