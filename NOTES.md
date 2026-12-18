@@ -1,5 +1,6 @@
 # Notes
 ## Done
+- 2026-12-18 market-intelligence (branch feat/market-intelligence, local only): data gateway + MCP client (gateway/), universe + EOD scanner + opportunity states (scanner/, bin/scanner), opportunity-event.v1 on ui:opps, job queue/worker/IST scheduler (jobs/, bin/jobs; deploy/retcom-worker.service NOT enabled), calibration from closed paper trades (advisor/calibration.py), Bollinger in the technical specialist, B-01 + TRADING_MODE=paper. Migrations 0010-0013 NOT applied to the live DB. Next: your decisions in workspace docs/implementation/FINAL_REPORT.md §24.
 - 2026-12-04: Quote model + Yahoo provider (NSE/BSE), 18 tests.
 - 2026-12-04: Knowledge base `knowledge/` complete (58 topic files + README index + PLAN.md):
   01 history & basics (10), 02 official sources (8), 03 fundamentals (9), 04 investors (8),
