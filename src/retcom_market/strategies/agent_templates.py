@@ -26,7 +26,15 @@ from retcom_market.advisor import indicators as ind
 from retcom_market.advisor.costs import Segment
 from retcom_market.advisor.indicators import Bar
 from retcom_market.strategies import factors as fx
-from retcom_market.strategies.base import Context, Param, Params, Signal, Style, Timeframe
+from retcom_market.strategies.base import (
+    Context,
+    Forming,
+    Param,
+    Params,
+    Signal,
+    Style,
+    Timeframe,
+)
 
 D = Decimal
 MIN_TURNOVER_CR = D(10)
@@ -196,30 +204,60 @@ class TechPullback:
         Param("hold", D(10), D(30), D(20), D(5), "max holding days"),
     )
 
+    def _filters(
+        self, b: Sequence[Bar], p: Params, rs: Decimal
+    ) -> tuple[Decimal, Decimal, Decimal, Decimal] | None:
+        """Everything but the trigger: liquid, RS, uptrend, a dip into EMA20/50 in the last 3
+        days with RSI in band. Returns (EMA20, EMA50, RSI14, ATR) or None."""
+        if not _liquid(b, 260) or rs < p["rs_min"]:
+            return None
+        c = fx.closes(b[-260:])
+        s200, s50, s50_5 = ind.sma(c, 200)[-1], ind.sma(c, 50)[-1], ind.sma(c, 50)[-6]
+        e20, e50, r14 = ind.ema(c, 20)[-1], ind.ema(c, 50)[-1], ind.rsi(c, 14)[-1]
+        a = fx.atr_last(b)
+        if (
+            s200 is None
+            or s50 is None
+            or s50_5 is None
+            or e20 is None
+            or e50 is None
+            or r14 is None
+            or a is None
+            or not (c[-1] > s200 and e20 > e50 and s50 > s50_5)
+        ):
+            return None
+        touched = any(x.low <= max(e20, e50) for x in b[-3:])
+        if not (touched and p["rsi_lo"] <= r14 <= p["rsi_hi"]):
+            return None
+        return e20, e50, r14, a
+
+    def setup(self, ctx: Context, p: Params) -> list[Forming]:
+        """Filters pass, trigger (close above the prior day's high) not yet."""
+        rs = rs_ranks(ctx)
+        out = []
+        for sym, b in ctx.bars.items():
+            f = self._filters(b, p, rs.get(sym, D(0)))
+            if f is None or b[-1].close > b[-2].high:
+                continue
+            out.append(
+                Forming(
+                    sym,
+                    "buy",
+                    "close above the day's high",
+                    b[-1].high,
+                    (f"pullback to EMA20/50, RSI {f[2]:.0f}, RS {rs[sym]:.0f}",),
+                )
+            )
+        return out
+
     def signals(self, ctx: Context, p: Params) -> list[Signal]:
         rs = rs_ranks(ctx)
         out: list[tuple[Decimal, Signal]] = []
         for sym, b in ctx.bars.items():
-            if not _liquid(b, 260) or rs.get(sym, D(0)) < p["rs_min"]:
+            f = self._filters(b, p, rs.get(sym, D(0)))
+            if f is None or not b[-1].close > b[-2].high:
                 continue
-            c = fx.closes(b[-260:])
-            s200, s50, s50_5 = ind.sma(c, 200)[-1], ind.sma(c, 50)[-1], ind.sma(c, 50)[-6]
-            e20, e50, r14 = ind.ema(c, 20)[-1], ind.ema(c, 50)[-1], ind.rsi(c, 14)[-1]
-            a = fx.atr_last(b)
-            if (
-                s200 is None
-                or s50 is None
-                or s50_5 is None
-                or e20 is None
-                or e50 is None
-                or r14 is None
-                or a is None
-                or not (c[-1] > s200 and e20 > e50 and s50 > s50_5)
-            ):
-                continue
-            touched = any(x.low <= max(e20, e50) for x in b[-3:])
-            if not (touched and p["rsi_lo"] <= r14 <= p["rsi_hi"] and b[-1].close > b[-2].high):
-                continue
+            e20, e50, r14, a = f
             e = fx.tick(b[-1].high + a / 10)
             s = fx.tick(min(x.low for x in b[-5:]) - a / 4)
             if not (a <= e - s <= 3 * a and s < min(e20, e50) * D("1.05")):
@@ -267,21 +305,45 @@ class Tech52wkBreakout:
         Param("hold", D(10), D(30), D(20), D(5), "max holding days"),
     )
 
+    def _filters(self, b: Sequence[Bar], p: Params) -> tuple[Decimal, Decimal, Decimal] | None:
+        """Everything but the volume trigger: liquid, close within ``near_pct``% of the 52-week
+        high, above SMA50. Returns (52-week high, volume multiple, ATR) or None."""
+        if not _liquid(b, 253):
+            return None
+        hi252 = max(x.high for x in b[-252:])
+        v50 = fx.avg_volume(b[:-1], 50)
+        s50, a = fx.sma_last(b, 50), fx.atr_last(b)
+        if s50 is None or a is None or not v50:
+            return None
+        if b[-1].close < hi252 * (1 - p["near_pct"] / 100) or b[-1].close <= s50:
+            return None
+        return hi252, D(b[-1].volume) / v50, a
+
+    def setup(self, ctx: Context, p: Params) -> list[Forming]:
+        """Near the 52-week high above SMA50, volume not yet ``vol_mult`` x average."""
+        out = []
+        for sym, b in ctx.bars.items():
+            f = self._filters(b, p)
+            if f is None or f[1] >= p["vol_mult"]:
+                continue
+            out.append(
+                Forming(
+                    sym,
+                    "buy",
+                    f"volume >= {p['vol_mult']}x the 50-day average",
+                    f[0],
+                    (f"close within {p['near_pct']}% of the 52-week high, above SMA50",),
+                )
+            )
+        return out
+
     def signals(self, ctx: Context, p: Params) -> list[Signal]:
         out: list[tuple[Decimal, Signal]] = []
         for sym, b in ctx.bars.items():
-            if not _liquid(b, 253):
+            f = self._filters(b, p)
+            if f is None or f[1] < p["vol_mult"]:
                 continue
-            hi252 = max(x.high for x in b[-252:])
-            v50 = fx.avg_volume(b[:-1], 50)
-            s50, a = fx.sma_last(b, 50), fx.atr_last(b)
-            if s50 is None or a is None or not v50:
-                continue
-            vx = D(b[-1].volume) / v50
-            if b[-1].close < hi252 * (1 - p["near_pct"] / 100) or vx < p["vol_mult"]:
-                continue
-            if b[-1].close <= s50:
-                continue
+            vx, a = f[1], f[2]
             e = fx.tick(b[-1].high + a / 10)
             s = fx.tick(min(x.low for x in b[-10:]) - a / 4)
             if not a <= e - s <= 3 * a:

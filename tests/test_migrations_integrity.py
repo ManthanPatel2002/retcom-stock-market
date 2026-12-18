@@ -167,6 +167,10 @@ NEW_SINCE_LIVE = {
     "advisor.kb_ingest_runs": 0,
     "md.provider_status": 0,  # 0010 data gateway
     "md.data_coverage": 0,
+    "md.universe_members": 0,  # 0011 scanner
+    "advisor.scan_runs": 0,
+    "advisor.opportunities": 0,
+    "advisor.opportunity_events": 0,
 }
 
 

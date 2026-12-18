@@ -137,7 +137,12 @@ def test_trading_mode_defaults_to_paper_and_refuses_anything_else() -> None:
 
 @pytest.mark.parametrize(
     "mod",
-    ["retcom_market.strategies.__main__", "retcom_market.advisor.cli", "retcom_market.md.__main__"],
+    [
+        "retcom_market.strategies.__main__",
+        "retcom_market.advisor.cli",
+        "retcom_market.md.__main__",
+        "retcom_market.scanner.__main__",
+    ],
 )
 def test_entry_points_refuse_to_start_outside_paper_mode(
     mod: str, monkeypatch: pytest.MonkeyPatch

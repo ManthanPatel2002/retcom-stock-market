@@ -166,6 +166,25 @@ class DataCoverage(Base):
     refreshed_at: Mapped[datetime] = mapped_column(TZ)
 
 
+class UniverseMember(Base):
+    """Daily universe snapshot (``scanner/universe.py``): every NSE cash symbol we hold bars for,
+    with the reason it is in or out of the scan."""
+
+    __tablename__ = "universe_members"
+    __table_args__ = (Index("ix_universe_members_day_included", "day", "included"),)
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(64), primary_key=True)
+    exchange: Mapped[str] = mapped_column(String(4))
+    token: Mapped[str] = mapped_column(String(20))
+    fno: Mapped[bool] = mapped_column(Boolean, default=False)
+    included: Mapped[bool] = mapped_column(Boolean)
+    reason: Mapped[str] = mapped_column(String(24))  # ok | illiquid | no_bars | stale | short
+    adv_inr_cr: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    last_bar: Mapped[date | None] = mapped_column(Date)
+    bars: Mapped[int] = mapped_column(Integer, default=0)
+
+
 HYPERTABLES = {
     "candles_1m": "7 days",
     "candles_1d": "365 days",

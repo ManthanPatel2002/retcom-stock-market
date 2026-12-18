@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Wrapper: stock-market/bin/scanner universe|eod|list (market-wide scan; paper only)
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec "$here/.venv/bin/python" -m retcom_market.scanner "$@"

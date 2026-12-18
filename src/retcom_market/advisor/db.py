@@ -384,8 +384,80 @@ class KbIngestRun(Base):
     error: Mapped[str] = mapped_column(String(300), default="")
 
 
+class ScanRun(Base):
+    """One market-wide scan (``scanner/engine.py``) of one strategy version: the bar day it
+    covered (the incremental cursor), counts, and why it was skipped if it was."""
+
+    __tablename__ = "scan_runs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mode: Mapped[str] = mapped_column(String(10))  # eod | intraday
+    strategy_id: Mapped[str] = mapped_column(String(40))
+    strategy_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bar_day: Mapped[date | None] = mapped_column(Date, nullable=True)  # last bar day scanned
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String(12))  # ok | skipped | error
+    symbols: Mapped[int] = mapped_column(Integer, default=0)
+    forming: Mapped[int] = mapped_column(Integer, default=0)
+    confirmed: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Opportunity(Base):
+    """A setup tracked across scans (``scanner/states.py``). One active row per
+    (strategy, version, symbol, side); a terminal row is never reopened."""
+
+    __tablename__ = "opportunities"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    strategy_id: Mapped[str] = mapped_column(String(40))
+    strategy_version: Mapped[int] = mapped_column(Integer)
+    agent: Mapped[str] = mapped_column(String(40), default="")
+    style: Mapped[str] = mapped_column(String(20), default="")
+    symbol: Mapped[str] = mapped_column(String(40))
+    side: Mapped[str] = mapped_column(String(4))
+    state: Mapped[str] = mapped_column(String(16))
+    setup_day: Mapped[date] = mapped_column(Date)  # first bar day the setup was seen
+    last_seen_day: Mapped[date] = mapped_column(Date)
+    trigger: Mapped[str] = mapped_column(String(120), default="")
+    trigger_level: Mapped[Decimal | None] = mapped_column(DecimalType, nullable=True)
+    entry: Mapped[Decimal | None] = mapped_column(DecimalType, nullable=True)
+    stop: Mapped[Decimal | None] = mapped_column(DecimalType, nullable=True)
+    targets: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    reasons: Mapped[list[str]] = mapped_column(JSON, default=list)
+    rec_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    data_quality: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class OpportunityEvent(Base):
+    """Every state change of an opportunity (append-only)."""
+
+    __tablename__ = "opportunity_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    opportunity_id: Mapped[str] = mapped_column(ForeignKey(f"{SCHEMA}.opportunities.id"))
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    from_state: Mapped[str] = mapped_column(String(16), default="")
+    to_state: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    scan_run_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 Index("ix_advisor_rec_status_tf", Recommendation.status, Recommendation.timeframe)
 Index("ix_advisor_kb_documents_kind", KbDocument.kind)
+Index("ix_advisor_scan_runs_strategy_started", ScanRun.strategy_id, ScanRun.started_at)
+Index("ix_advisor_opportunities_state_updated", Opportunity.state, Opportunity.updated_at)
+Index("ix_advisor_opportunities_symbol", Opportunity.symbol)
+Index(
+    "ix_advisor_opportunities_key",
+    Opportunity.strategy_id,
+    Opportunity.strategy_version,
+    Opportunity.symbol,
+    Opportunity.side,
+)
+Index("ix_advisor_opportunity_events_opp", OpportunityEvent.opportunity_id)
 
 
 def make_engine(url: str) -> Engine:
