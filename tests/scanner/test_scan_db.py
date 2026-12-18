@@ -121,7 +121,15 @@ def _opp(engine: Engine) -> adb.Opportunity:
 
 def test_scan_lifecycle_end_to_end(engine: Engine) -> None:
     t0 = datetime(2026, 12, 17, 11, 0, tzinfo=UTC)
-    [sm] = run_eod(engine, DAYS[-1], [BO], now=lambda: t0)
+    sent: list[dict[str, object]] = []
+
+    def capture(evs: list[dict[str, object]]) -> int:
+        sent.extend(evs)
+        return len(evs)
+
+    [sm] = run_eod(engine, DAYS[-1], [BO], now=lambda: t0, publish=capture)  # type: ignore[arg-type]
+    assert [(e.get("from_state"), e["to_state"]) for e in sent] == [(None, "forming")]
+    assert sent[0]["schema_version"] == "opportunity-event.v1"
     assert (sm.status, sm.forming, sm.confirmed) == ("ok", 1, 0) and sm.moves == {"forming": 1}
     o = _opp(engine)
     assert o.state == "forming" and o.trigger.startswith("volume") and o.trigger_level is not None

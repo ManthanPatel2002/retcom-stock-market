@@ -32,7 +32,7 @@ from retcom_market.advisor import db as adb
 from retcom_market.advisor.indicators import Bar
 from retcom_market.hist import db as hdb
 from retcom_market.scanner import bars as sbars
-from retcom_market.scanner import states, universe
+from retcom_market.scanner import events, states, universe
 from retcom_market.strategies.base import Context, Forming, Signal, Strategy
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -102,7 +102,33 @@ def _cursor(s: Session, sid: str, version: int | None) -> date | None:
     )
 
 
-def _event(s: Session, o: adb.Opportunity, to: str, reason: str, run_id: int, at: datetime) -> None:
+def _event(
+    s: Session,
+    o: adb.Opportunity,
+    to: str,
+    reason: str,
+    run_id: int,
+    at: datetime,
+    sink: list[dict[str, Any]] | None = None,
+) -> None:
+    if sink is not None:
+        body = events.safe_build(
+            {
+                "opportunity_id": o.id,
+                "strategy_id": o.strategy_id,
+                "strategy_version": o.strategy_version,
+                "symbol": o.symbol,
+                "side": o.side,
+                "from_state": o.state or None,
+                "to_state": to,
+                "reason": reason[:200],
+                "entry": None if o.entry is None else format(o.entry, "f"),
+                "stop": None if o.stop is None else format(o.stop, "f"),
+            },
+            at,
+        )
+        if body is not None:
+            sink.append(body)
     s.add(
         adb.OpportunityEvent(
             opportunity_id=o.id,
@@ -130,6 +156,7 @@ def apply_scan(
     run_id: int,
     now: datetime,
     days_between: Callable[[date, date], int],
+    sink: list[dict[str, Any]] | None = None,
 ) -> dict[str, int]:
     o = adb.Opportunity
     active = {
@@ -146,7 +173,7 @@ def apply_scan(
 
     def move(row: adb.Opportunity, m: states.Move | None) -> None:
         if m is not None and states.allowed(row.state, m.to):  # type: ignore[arg-type]
-            _event(s, row, m.to, m.reason, run_id, now)
+            _event(s, row, m.to, m.reason, run_id, now, sink)
             moves[m.to] = moves.get(m.to, 0) + 1
 
     def observe(row: adb.Opportunity, kind: str, absent: int = 0) -> None:
@@ -185,7 +212,7 @@ def apply_scan(
         )
         s.add(row)
         s.flush()
-        _event(s, row, state, reason, run_id, now)
+        _event(s, row, state, reason, run_id, now, sink)
         moves[state] = moves.get(state, 0) + 1
         active[(sym, side)] = row
         return row
@@ -222,7 +249,9 @@ def apply_scan(
     return moves
 
 
-def link_recs(s: Session, now: datetime) -> dict[str, int]:
+def link_recs(
+    s: Session, now: datetime, sink: list[dict[str, Any]] | None = None
+) -> dict[str, int]:
     """Follow published recs for active opportunities (same strategy version, symbol, side,
     created on or after the setup day)."""
     o, r = adb.Opportunity, adb.Recommendation
@@ -252,7 +281,7 @@ def link_recs(s: Session, now: datetime) -> dict[str, int]:
                 row.rec_id = rec.id
         m = states.on_rec(row.state, rec.status if rec else None)  # type: ignore[arg-type]
         if m is not None and states.allowed(row.state, m.to):  # type: ignore[arg-type]
-            _event(s, row, m.to, m.reason, 0, now)
+            _event(s, row, m.to, m.reason, 0, now, sink)
             moves[m.to] = moves.get(m.to, 0) + 1
     return moves
 
@@ -265,6 +294,7 @@ def run_eod(
     data_dir: Path | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     force: bool = False,
+    publish: Callable[[list[dict[str, Any]]], int] = events.publish,
 ) -> list[Summary]:
     from retcom_market.strategies import live
 
@@ -325,6 +355,7 @@ def run_eod(
         forms: list[Forming] = setup(ctx, plan.params) if callable(setup) else []
         closes = {k: v[-1].close for k, v in loaded.items() if v}
         t = now()
+        sink: list[dict[str, Any]] = []
         with Session(engine) as s, s.begin():
             run = adb.ScanRun(
                 mode="eod", strategy_id=strat.id, strategy_version=version, bar_day=bar_day,
@@ -335,13 +366,16 @@ def run_eod(
             s.flush()
             sm.moves = apply_scan(
                 s, strat, version, bar_day, sigs, forms, closes, run.id, t,
-                lambda a, b: bar_days_between(engine, a, b),
+                lambda a, b: bar_days_between(engine, a, b), sink,
             )  # fmt: skip
             run.finished_at = now()
             sm.note = run.note
+        publish(sink)  # after the commit: the DB is the source of truth
         sm.status, sm.symbols, sm.forming, sm.confirmed = "ok", len(loaded), len(forms), len(sigs)
+    sink2: list[dict[str, Any]] = []
     with Session(engine) as s, s.begin():
-        linked = link_recs(s, now())
+        linked = link_recs(s, now(), sink2)
+    publish(sink2)
     if linked:
         out.append(Summary("(recommendations)", None, "ok", moves=linked))
     return out
