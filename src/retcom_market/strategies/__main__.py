@@ -33,6 +33,7 @@ from retcom_market.advisor.rules import load_rules
 from retcom_market.md import bulk, quality
 from retcom_market.md.registry import Registry
 from retcom_market.md.settings import MdSettings
+from retcom_market.safety import require_paper
 from retcom_market.strategies import data as sdata
 from retcom_market.strategies import engine, evaluate, universe
 from retcom_market.strategies.base import Strategy, check_params
@@ -335,8 +336,12 @@ def cmd_scan(a: argparse.Namespace) -> int:
     )
     summary: list[dict[str, Any]] = []
     with store.session_scope() as s:
-        for strat in strats:
-            params, src = live.active_params(s, strat)
+        for plan in live.scan_plan(s, strats):
+            strat = plan.strategy
+            if plan.params is None:  # B-01: not a trading lifecycle version → never scanned
+                summary.append({"strategy": strat.id, "skipped": plan.why})
+                continue
+            params, src = plan.params, plan.source
             try:
                 ctx, extra = _live_context(eng, data, strat, today, params)
             except Exception as e:  # data problems are reported, never crash the other templates
@@ -427,6 +432,7 @@ def cmd_data_audit(a: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    require_paper()  # TRADING_MODE=paper or refuse to start (retcom_market/safety.py)
     p = argparse.ArgumentParser(prog="retcom_market.strategies")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")

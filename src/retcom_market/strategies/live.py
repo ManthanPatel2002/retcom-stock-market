@@ -142,6 +142,37 @@ def adoptable(report: Mapping[str, Any]) -> bool:
     return int(report.get("trades") or 0) >= MIN_OOS_TRADES and e is not None and float(e) > 0
 
 
+@dataclass(frozen=True)
+class ScanPlan:
+    """One template in the legacy ``strategies scan``: run it with ``params``, or skip it
+    (``why``)."""
+
+    strategy: Strategy
+    params: dict[str, Decimal] | None
+    source: str
+    why: str = ""
+
+
+def scan_plan(s: Session, strats: Sequence[Strategy]) -> list[ScanPlan]:
+    """B-01: the legacy scan runs a template only through a lifecycle version that trades
+    (``approved`` first, then ``paper``), with that version's params. This is the same rule as
+    ``agents.service.scan``. It never creates version rows and never adopts walk-forward params
+    on its own, so retired, suspended, candidate and backtested strategies cannot reach a book."""
+    from retcom_market.agents import lifecycle
+
+    out: list[ScanPlan] = []
+    for strat in strats:
+        tv = lifecycle.trading_versions(s, strat)
+        if not tv:
+            rows = lifecycle.versions(s, strat.id)
+            status = rows[0].status if rows else "no_version"
+            out.append(ScanPlan(strat, None, "", f"lifecycle:{status}"))
+            continue
+        v = tv[0]
+        out.append(ScanPlan(strat, dict(v.params), f"version:{v.version}:{v.status}"))
+    return out
+
+
 def active_params(s: Session, strat: Strategy) -> tuple[dict[str, Decimal], str]:
     """Params of the newest adoptable walk-forward report (self-improvement), else defaults."""
     rows = s.scalars(
