@@ -380,6 +380,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     co.add_argument("ref")
     co.add_argument("dest")
     dsa.add_parser("derive-validated").add_argument("ref")
+    from retcom_market.gateway import cli as gw_cli
+
+    gw_cli.add_parsers(sub)
     aj = sub.add_parser("adjustment", help="read-only price adjustment / vintage report")
     aj.add_argument("--root", default="")
     aj.add_argument("--cache", default="", help="advisor bar cache (universe.json)")
@@ -388,6 +391,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     a = p.parse_args(argv)
     if a.cmd == "adjustment":
         return cmd_adjustment(a)
+    if a.cmd in ("providers", "coverage"):
+        return gw_cli.run(get_settings(), a)
     if a.cmd == "dataset":
         if any(not t.isdigit() for t in getattr(a, "token", None) or []):
             p.error("token must be numeric")

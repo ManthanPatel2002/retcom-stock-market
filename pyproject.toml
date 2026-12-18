@@ -28,6 +28,9 @@ dependencies = [
     "qdrant-client==1.20.1",
     "fastembed==0.9.1",
     "pypdf==7.3.1",
+    # Data gateway MCP client (market-intelligence build 2026-12-18; workspace
+    # docs/implementation/feature-matrix.md). Official SDK, MIT; pip-audit clean when added.
+    "mcp==2.3.0",
 ]
 
 [project.optional-dependencies]
@@ -56,6 +59,7 @@ where = ["src"]
 "retcom_market.specialists" = ["defaults/*.toml"]
 "retcom_market.validation" = ["defaults/*.toml"]
 "retcom_market.analysis" = ["defaults/*.toml"]
+"retcom_market.gateway" = ["defaults/*.toml"]
 "retcom_market" = ["py.typed"]
 
 [tool.pytest.ini_options]

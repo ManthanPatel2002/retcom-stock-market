@@ -7,10 +7,12 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     Date,
     DateTime,
+    Index,
     Integer,
     MetaData,
     Numeric,
@@ -116,6 +118,52 @@ class SyncState(Base):
     done_until: Mapped[datetime | None] = mapped_column(TZ)
     failures: Mapped[int] = mapped_column(SmallInteger, default=0)
     updated_at: Mapped[datetime] = mapped_column(TZ)
+
+
+class ProviderStatus(Base):
+    """Data-gateway provider health (``gateway/registry.py``), one row per provider, upserted after
+    each call. No payloads, no arguments, no secrets."""
+
+    __tablename__ = "provider_status"
+
+    provider: Mapped[str] = mapped_column(String(40), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean)
+    verification: Mapped[str] = mapped_column(String(12))
+    state: Mapped[str] = mapped_column(String(12))
+    successes: Mapped[int] = mapped_column(BigInteger, default=0)
+    failures: Mapped[int] = mapped_column(BigInteger, default=0)
+    reliability: Mapped[Decimal] = mapped_column(Numeric(6, 4))
+    latency_ms: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))
+    breaker: Mapped[str] = mapped_column(String(10))
+    last_success_at: Mapped[datetime | None] = mapped_column(TZ)
+    last_failure_at: Mapped[datetime | None] = mapped_column(TZ)
+    last_error_code: Mapped[str] = mapped_column(String(40), default="")
+    quota_used: Mapped[int | None] = mapped_column(Integer)
+    tools: Mapped[list[str]] = mapped_column(JSON, default=list)
+    tools_sha256: Mapped[str] = mapped_column(String(64), default="")
+    schema_drift: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(TZ)
+
+
+class DataCoverage(Base):
+    """What history we hold per symbol and category (``gateway/coverage.py``). Counts only: the
+    report never claims data it has not counted."""
+
+    __tablename__ = "data_coverage"
+    __table_args__ = (Index("ix_data_coverage_category_status", "category", "status"),)
+
+    symbol: Mapped[str] = mapped_column(String(64), primary_key=True)
+    category: Mapped[str] = mapped_column(String(16), primary_key=True)
+    source: Mapped[str] = mapped_column(String(40), primary_key=True)
+    exchange: Mapped[str] = mapped_column(String(4))
+    first_date: Mapped[date | None] = mapped_column(Date)
+    last_date: Mapped[date | None] = mapped_column(Date)
+    rows: Mapped[int] = mapped_column(Integer, default=0)
+    expected: Mapped[int | None] = mapped_column(Integer)  # sessions in [first, last], if known
+    gaps: Mapped[int | None] = mapped_column(Integer)
+    years: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    status: Mapped[str] = mapped_column(String(12))  # ok | partial | stale | missing
+    refreshed_at: Mapped[datetime] = mapped_column(TZ)
 
 
 HYPERTABLES = {
