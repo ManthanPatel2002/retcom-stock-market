@@ -41,6 +41,12 @@ days = "trading"
 at = "21:40"
 
 [[job]]
+name = "calibration"
+kind = "calibration"
+days = ["sat"]
+at = "11:00"
+
+[[job]]
 name = "prune"
 kind = "prune"
 days = "daily"

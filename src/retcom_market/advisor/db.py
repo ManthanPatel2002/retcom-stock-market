@@ -516,6 +516,26 @@ class JobWorker(Base):
     note: Mapped[str] = mapped_column(String(200), default="")
 
 
+class CalibrationReport(Base):
+    """Observed outcome rate per confidence band (``advisor/calibration.py``), from closed paper
+    trades only: live, out-of-sample results. Never backtest in-sample or holdout data."""
+
+    __tablename__ = "calibration_reports"
+    __table_args__ = (Index("ix_advisor_calibration_scope_created", "scope", "created_at"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    scope: Mapped[str] = mapped_column(String(60))  # all | agent:<name> | strategy:<id>
+    source: Mapped[str] = mapped_column(String(40))  # paper_closed
+    window_start: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    window_end: Mapped[datetime] = mapped_column(UTCDateTime)
+    n: Mapped[int] = mapped_column(Integer)
+    wins: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(14))  # calibrated | uncalibrated
+    bands: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    diagnostics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    note: Mapped[str] = mapped_column(String(300), default="")
+
+
 def make_engine(url: str) -> Engine:
     if url.startswith("sqlite"):
         eng = create_engine(url, execution_options={"schema_translate_map": {SCHEMA: None}})

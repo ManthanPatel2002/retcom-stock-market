@@ -20,7 +20,7 @@ def test_packaged_configs_load_and_every_kind_has_a_handler() -> None:
     sch = load_schedule(None, cfg)
     assert cfg.classes["monitor"].priority < cfg.classes["scan"].priority
     assert cfg.classes["scan"].priority < cfg.classes["backtest"].priority
-    assert set(cfg.kinds) - {"calibration"} <= set(HANDLERS)
+    assert set(cfg.kinds) == set(HANDLERS)
     assert {e.kind for e in sch.job} <= set(HANDLERS)
 
 

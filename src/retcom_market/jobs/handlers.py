@@ -162,6 +162,17 @@ def provider_health(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
     return {"providers": len(rows), "states": states}
 
 
+class CalibrationP(_P):
+    window_days: Annotated[int, Field(ge=30, le=3650)] | None = 365
+
+
+def calibration(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    from retcom_market.advisor import calibration as cal
+
+    p = CalibrationP.model_validate(raw)
+    return cal.run(ctx.engine, ctx.now(), p.window_days)
+
+
 def prune(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
     EmptyP.model_validate(raw)
     return queue.prune(ctx.engine, ctx.cfg, ctx.now())
@@ -239,7 +250,7 @@ def backtest(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
 
 Kind = Literal[
     "scan_eod", "universe", "opp_monitor", "coverage_refresh", "provider_health", "prune",
-    "backtest",
+    "backtest", "calibration",
 ]  # fmt: skip
 HANDLERS: dict[str, Callable[[Ctx, dict[str, Any]], dict[str, Any]]] = {
     "scan_eod": scan_eod,
@@ -249,12 +260,15 @@ HANDLERS: dict[str, Callable[[Ctx, dict[str, Any]], dict[str, Any]]] = {
     "provider_health": provider_health,
     "prune": prune,
     "backtest": backtest,
+    "calibration": calibration,
 }
 
 
 def validate_payload(kind: str, raw: dict[str, Any]) -> None:
     """Checked at enqueue time too, so a bad request fails before it is queued."""
-    models: dict[str, type[_P]] = {"scan_eod": ScanP, "universe": DayP, "backtest": BacktestP}
+    models: dict[str, type[_P]] = {
+        "scan_eod": ScanP, "universe": DayP, "backtest": BacktestP, "calibration": CalibrationP,
+    }  # fmt: skip
     models.get(kind, EmptyP).model_validate(raw)
 
 
