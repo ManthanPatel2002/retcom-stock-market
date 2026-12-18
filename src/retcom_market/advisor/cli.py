@@ -33,6 +33,7 @@ from retcom_market.advisor.rules import default_rules
 from retcom_market.advisor.settings import PROJECT_ROOT, get_settings
 from retcom_market.agents import catalog
 from retcom_market.agents.registry import canonical
+from retcom_market.safety import require_paper
 
 MAX_STDIN = 256 * 1024
 RUN_TYPES = ("premarket", "intraday", "eod", "weekly", "expiry", "review", "event", "dryrun")
@@ -1018,6 +1019,7 @@ HANDLERS = {
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    require_paper()  # TRADING_MODE=paper or refuse to start (retcom_market/safety.py)
     a = build_parser().parse_args(argv)
     _JSON_ARG[0] = getattr(a, "json", None)
     if a.cmd == "report" and a.report_cmd == "save" and not a.agent:

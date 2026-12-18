@@ -1,0 +1,276 @@
+"""What each job kind does. Handlers reuse the existing code (scanner, coverage, gateway,
+strategies CLI) and return a small JSON-safe result. Payloads are validated here: a job row
+is data, never code, and only these kinds exist."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+
+from retcom_market.jobs import queue
+from retcom_market.jobs.config import JobsCfg
+from retcom_market.md.settings import MdSettings
+
+ParamKV = Annotated[str, Field(pattern=r"^[a-z_][a-z0-9_]{0,39}=[A-Za-z0-9_.:-]{1,40}$")]
+StrategyId = Annotated[str, Field(pattern=r"^[a-z0-9_]{2,40}$")]
+OUTPUT_TAIL = 40  # lines of backtest output kept in the result
+POLL_S = 1.0
+
+
+class JobStopped(RuntimeError):
+    """Cancel requested (or the lease was lost) while the handler ran."""
+
+
+@dataclass
+class Ctx:
+    engine: Engine
+    settings: MdSettings
+    cfg: JobsCfg
+    now: Callable[[], datetime]
+    progress: Callable[[int, str], bool]  # returns True when the job must stop
+
+    def check(self, pct: int, note: str) -> None:
+        if self.progress(pct, note):
+            raise JobStopped("stopped on request")
+
+
+class _P(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class ScanP(_P):
+    day: date | None = None
+    strategies: list[StrategyId] = Field(default_factory=list, max_length=50)
+    force: bool = False
+
+
+class DayP(_P):
+    day: date | None = None
+
+
+class EmptyP(_P):
+    pass
+
+
+class BacktestP(_P):
+    strategy_id: StrategyId
+    walk_forward: bool = True
+    start: date | None = None
+    end: date | None = None
+    params: list[ParamKV] = Field(default_factory=list, max_length=20)
+    save: bool = True
+
+
+def _ist_today(ctx: Ctx) -> date:
+    from zoneinfo import ZoneInfo
+
+    return ctx.now().astimezone(ZoneInfo("Asia/Kolkata")).date()
+
+
+def scan_eod(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    from retcom_market.scanner.engine import run_eod
+    from retcom_market.strategies.templates import REGISTRY
+
+    p = ScanP.model_validate(raw)
+    unknown = [x for x in p.strategies if x not in REGISTRY]
+    if unknown:
+        raise ValueError(f"unknown strategies {unknown}")
+    strats = [REGISTRY[x] for x in p.strategies] or list(REGISTRY.values())
+    ctx.check(5, f"scanning {len(strats)} strategies")
+    out = run_eod(
+        ctx.engine, p.day or _ist_today(ctx), strats, data_dir=ctx.settings.data_dir(),
+        now=ctx.now, force=p.force,
+    )  # fmt: skip
+    from retcom_market.advisor.rules import default_rules
+    from retcom_market.gateway.calendar import calendar_status
+    from retcom_market.sim.rules import load_rules
+
+    label = calendar_status(load_rules(), default_rules()).label(p.day or _ist_today(ctx))
+    return {
+        "calendar": label or "verified",
+        "strategies": len(out),
+        "ok": sum(1 for o in out if o.status == "ok"),
+        "skipped": sum(1 for o in out if o.status == "skipped"),
+        "moves": _sum_moves(out),
+    }
+
+
+def _sum_moves(out: list[Any]) -> dict[str, int]:
+    tot: dict[str, int] = {}
+    for o in out:
+        for k, v in (o.moves or {}).items():
+            tot[k] = tot.get(k, 0) + int(v)
+    return tot
+
+
+def universe(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    from retcom_market.scanner import universe as uni
+
+    p = DayP.model_validate(raw)
+    day = p.day or _ist_today(ctx)
+    ms = uni.build(ctx.engine, day)
+    uni.save(ctx.engine, day, ms)
+    by: dict[str, int] = {}
+    for m in ms:
+        by[m.reason] = by.get(m.reason, 0) + 1
+    return {"day": day.isoformat(), "by_reason": by}
+
+
+def opp_monitor(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    """Follow published recs for confirmed setups (paper_eligible → entered → exit)."""
+    from retcom_market.scanner import events
+    from retcom_market.scanner.engine import link_recs
+
+    EmptyP.model_validate(raw)
+    sink: list[dict[str, Any]] = []
+    with Session(ctx.engine) as s, s.begin():
+        moves = link_recs(s, ctx.now(), sink)
+    events.publish(sink)
+    return {"moves": moves}
+
+
+def coverage_refresh(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    from retcom_market.gateway import coverage
+
+    EmptyP.model_validate(raw)
+    return {"rows": coverage.refresh(ctx.engine, ctx.settings.data_dir(), ctx.now)}
+
+
+def provider_health(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    from retcom_market.gateway.cli import _health
+
+    EmptyP.model_validate(raw)
+    rows = asyncio.run(_health(ctx.settings))
+    states: dict[str, int] = {}
+    for r in rows:
+        st = str(r.get("state", "unknown"))
+        states[st] = states.get(st, 0) + 1
+    return {"providers": len(rows), "states": states}
+
+
+class CalibrationP(_P):
+    window_days: Annotated[int, Field(ge=30, le=3650)] | None = 365
+
+
+def calibration(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    from retcom_market.advisor import calibration as cal
+
+    p = CalibrationP.model_validate(raw)
+    return cal.run(ctx.engine, ctx.now(), p.window_days)
+
+
+def prune(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    EmptyP.model_validate(raw)
+    return queue.prune(ctx.engine, ctx.cfg, ctx.now())
+
+
+def backtest_argv(p: BacktestP, cfg: JobsCfg) -> list[str]:
+    """``nice`` + ``prlimit --as`` around ``python -m retcom_market.strategies backtest``.
+    No shell: every value is a separate, validated argv item."""
+    c = cfg.classes["backtest"]
+    nice, prlimit = shutil.which("nice"), shutil.which("prlimit")
+    if nice is None or prlimit is None:
+        raise RuntimeError("nice/prlimit not found: refusing to run an unbounded backtest")
+    argv = [nice, "-n", str(c.nice)]
+    if c.rlimit_as_mb is not None:
+        argv += [prlimit, f"--as={c.rlimit_as_mb * 1024 * 1024}", "--"]
+    argv += [sys.executable, "-m", "retcom_market.strategies", "backtest", "--id", p.strategy_id]
+    if p.walk_forward:
+        argv.append("--walk-forward")
+    if p.start:
+        argv += ["--start", p.start.isoformat()]
+    if p.end:
+        argv += ["--end", p.end.isoformat()]
+    for kv in p.params:
+        argv += ["--param", kv]
+    if not p.save:
+        argv.append("--no-save")
+    return argv
+
+
+SECRETISH = re.compile(r"(?i)(postgres(ql)?(\+\w+)?://\S+|redis://\S+|api[_-]?key\S*|token\S*)")
+
+
+def backtest(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    from retcom_market.strategies.templates import REGISTRY
+
+    p = BacktestP.model_validate(raw)
+    if p.strategy_id not in REGISTRY:
+        raise ValueError(f"unknown strategy {p.strategy_id}")
+    argv = backtest_argv(p, ctx.cfg)
+    timeout = ctx.cfg.classes["backtest"].timeout_s
+    tail: deque[str] = deque(maxlen=OUTPUT_TAIL)
+    t0 = time.monotonic()
+    proc = subprocess.Popen(  # noqa: S603 - fixed argv, validated values, no shell
+        argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
+    )
+
+    def read() -> None:
+        if proc.stdout is not None:
+            for line in proc.stdout:
+                tail.append(SECRETISH.sub("[redacted]", line.rstrip())[:300])
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    try:
+        while (rc := proc.poll()) is None:
+            elapsed = time.monotonic() - t0
+            if elapsed > timeout:
+                raise TimeoutError(f"backtest over {timeout}s")
+            ctx.check(min(95, int(elapsed / timeout * 100)), "backtest running")
+            time.sleep(POLL_S)
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        reader.join(timeout=5)
+    if rc != 0:
+        raise RuntimeError(f"backtest exited {rc}: {tail[-1] if tail else ''}"[:200])
+    return {"strategy_id": p.strategy_id, "exit_code": rc, "output_tail": list(tail),
+            "seconds": round(time.monotonic() - t0, 1)}  # fmt: skip
+
+
+Kind = Literal[
+    "scan_eod", "universe", "opp_monitor", "coverage_refresh", "provider_health", "prune",
+    "backtest", "calibration",
+]  # fmt: skip
+HANDLERS: dict[str, Callable[[Ctx, dict[str, Any]], dict[str, Any]]] = {
+    "scan_eod": scan_eod,
+    "universe": universe,
+    "opp_monitor": opp_monitor,
+    "coverage_refresh": coverage_refresh,
+    "provider_health": provider_health,
+    "prune": prune,
+    "backtest": backtest,
+    "calibration": calibration,
+}
+
+
+def validate_payload(kind: str, raw: dict[str, Any]) -> None:
+    """Checked at enqueue time too, so a bad request fails before it is queued."""
+    models: dict[str, type[_P]] = {
+        "scan_eod": ScanP, "universe": DayP, "backtest": BacktestP, "calibration": CalibrationP,
+    }  # fmt: skip
+    models.get(kind, EmptyP).model_validate(raw)
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)

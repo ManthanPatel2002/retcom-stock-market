@@ -121,3 +121,37 @@ def test_a_candidate_cannot_carry_policy_or_its_own_sizing(where: str, field: st
     target[field] = True  # type: ignore[index]
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         RecommendationIn.model_validate(rec)
+
+
+# ── TRADING_MODE=paper (retcom_market/safety.py) ─────────────────────────────────────────────────
+def test_trading_mode_defaults_to_paper_and_refuses_anything_else() -> None:
+    from retcom_market.safety import TradingModeError, require_paper, trading_mode
+
+    assert trading_mode({}) == "paper"
+    assert trading_mode({"TRADING_MODE": " Paper "}) == "paper"
+    for bad in ("live", "LIVE", "real", "", "paper,live"):
+        with pytest.raises(TradingModeError) as e:
+            require_paper({"TRADING_MODE": bad})
+        assert bad not in str(e.value) or bad == ""  # the value is never echoed
+
+
+@pytest.mark.parametrize(
+    "mod",
+    [
+        "retcom_market.strategies.__main__",
+        "retcom_market.advisor.cli",
+        "retcom_market.md.__main__",
+        "retcom_market.scanner.__main__",
+        "retcom_market.jobs.__main__",
+    ],
+)
+def test_entry_points_refuse_to_start_outside_paper_mode(
+    mod: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    from retcom_market.safety import TradingModeError
+
+    monkeypatch.setenv("TRADING_MODE", "live")
+    with pytest.raises(TradingModeError):
+        importlib.import_module(mod).main(["--help"])

@@ -1,0 +1,24 @@
+# Retcom job worker (market-intelligence Phase 5): queue + IST scheduler + resource gate.
+# WRITTEN, NOT ENABLED. Enabling it overlaps the timers listed in
+# docs/implementation/jobs-and-scheduler.md; switch over only as a deploy decision.
+# Logs: journalctl --user -u retcom-worker
+[Unit]
+Description=Retcom job worker (paper only)
+After=network-online.target postgresql.service redis.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Documents/Retcom/stock-market
+Environment=TRADING_MODE=paper
+ExecStart=%h/Documents/Retcom/stock-market/bin/jobs worker
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=90
+KillSignal=SIGTERM
+Nice=5
+MemoryHigh=2500M
+MemoryMax=3G
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

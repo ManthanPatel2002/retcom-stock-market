@@ -1,0 +1,42 @@
+[
+  {
+    "at": "2026-12-17T10:15:00Z",
+    "from_state": null,
+    "opportunity_id": "6f1c2a9e-3b7d-4c1e-9a2f-0d4b8e7c5a31",
+    "reason": "filters pass; trigger pending",
+    "schema_version": "opportunity-event.v1",
+    "side": "buy",
+    "strategy_id": "tech_52wk_breakout",
+    "strategy_version": 1,
+    "symbol": "INFY",
+    "to_state": "forming"
+  },
+  {
+    "at": "2026-12-18T10:15:00Z",
+    "entry": "1521.20",
+    "from_state": "forming",
+    "opportunity_id": "6f1c2a9e-3b7d-4c1e-9a2f-0d4b8e7c5a31",
+    "reason": "trigger fired",
+    "schema_version": "opportunity-event.v1",
+    "side": "buy",
+    "stop": "1490.00",
+    "strategy_id": "tech_52wk_breakout",
+    "strategy_version": 1,
+    "symbol": "INFY",
+    "to_state": "confirmed"
+  },
+  {
+    "at": "2026-12-18T11:00:00Z",
+    "entry": "1521.20",
+    "from_state": "confirmed",
+    "opportunity_id": "6f1c2a9e-3b7d-4c1e-9a2f-0d4b8e7c5a31",
+    "reason": "close beyond the stop before any entry",
+    "schema_version": "opportunity-event.v1",
+    "side": "buy",
+    "stop": "1490.00",
+    "strategy_id": "tech_52wk_breakout",
+    "strategy_version": 1,
+    "symbol": "INFY",
+    "to_state": "invalidated"
+  }
+]

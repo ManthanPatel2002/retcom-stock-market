@@ -1,0 +1,204 @@
+# Data providers for the gateway (retcom_market/gateway). Market-intelligence build, 2026-12-18.
+# Workspace docs: docs/implementation/provider-verification.md (smoke runs), feature-matrix.md.
+#
+# Rules:
+# - Local providers (our own stores) come first. External MCP servers are untrusted and start
+#   disabled; an MCP provider can be enabled only with verification = "verified" (spec.py).
+# - No secrets here. Credentials stay in .env and are read by the existing clients only.
+# - `history` is an honest note; the measured truth is the coverage report (md.data_coverage).
+# - Terms are quoted as checked on the date given; [Changes often] re-check before relying.
+version = 1
+
+[[providers]]
+name = "angel_cache"
+title = "Angel One SmartAPI live feed (Redis md:q, written by retcom-md)"
+kind = "local"
+enabled = true
+priority = 10
+verification = "verified"
+categories = ["quote"]
+freshness = { quote = "realtime" }
+coverage = "Tokens subscribed by the live feed only (watchlists, positions, F&O, indices)."
+cache_ttl = { quote = 0 }
+timeout_s = 2
+retry_attempts = 1
+licence = "Angel One SmartAPI: data for the account holder's own use"
+terms = "Personal use by the account holder; no redistribution to other users. One login session at a time, so the gateway never logs in: it reads the feed's Redis cache."
+terms_url = "https://smartapi.angelbroking.com/"
+store_policy = "store"
+
+[[providers]]
+name = "yahoo"
+title = "Yahoo Finance quotes (existing providers/yahoo.py)"
+kind = "direct"
+enabled = true
+priority = 50
+verification = "verified"
+categories = ["quote"]
+freshness = { quote = "delayed" }
+coverage = "NSE (.NS) and BSE (.BO) symbols Yahoo lists; delay not stated by Yahoo."
+cache_ttl = { quote = 60 }
+rate_limit = { per_second = 1, per_minute = 30 }
+timeout_s = 10
+licence = "Yahoo terms of service (personal, non-commercial)"
+terms = "Already used by the project for quotes and fundamentals. Personal, non-commercial use; delayed data, never shown as live. [Changes often]"
+terms_url = "https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html"
+store_policy = "cache_only"
+
+[[providers]]
+name = "hist_db"
+title = "Local history store (TimescaleDB schema hist, md.candles_*)"
+kind = "local"
+enabled = true
+priority = 10
+verification = "verified"
+categories = ["bars_1d", "bars_1m"]
+freshness = { bars_1d = "eod", bars_1m = "eod" }
+history = { bars_1d = "SmartAPI daily backfill (15-year plan); see the coverage report", bars_1m = "SmartAPI 1-minute backfill, Nifty 500 first; see the coverage report" }
+coverage = "NSE equities and indices the backfill reached; BSE-only and expired F&O not included."
+cache_ttl = { bars_1d = 0, bars_1m = 0 }
+timeout_s = 20
+retry_attempts = 1
+licence = "Own downloads through the account holder's SmartAPI access"
+terms = "Own downloads for personal research; no redistribution."
+store_policy = "store"
+
+[[providers]]
+name = "fundamentals_file"
+title = "Filed fundamentals file (fundamentals_hist.json, used by the strategies)"
+kind = "local"
+enabled = true
+priority = 10
+verification = "verified"
+categories = ["fundamentals"]
+freshness = { fundamentals = "snapshot" }
+history = { fundamentals = "about 213 symbols, FY23-FY26 annual + quarterly; not 5 years" }
+coverage = "Point in time by filing lag rule; Yahoo restated figures (not as first filed)."
+timeout_s = 10
+retry_attempts = 1
+licence = "Yahoo-derived file kept by the project"
+terms = "Personal research only; restated figures, not as-first-filed."
+store_policy = "store"
+
+[[providers]]
+name = "news_db"
+title = "News RSS and calendar store (Postgres schema news)"
+kind = "local"
+enabled = true
+priority = 10
+verification = "verified"
+categories = ["news"]
+freshness = { news = "delayed" }
+history = { news = "from the first RSS fetch onward; no older archive" }
+coverage = "Publisher RSS feeds, RBI and SEBI feeds. NSE/BSE filing feeds are off (NSE terms of use)."
+timeout_s = 10
+retry_attempts = 1
+licence = "Publisher RSS terms (headline + link)"
+terms = "Headlines and links only; full articles are not copied."
+store_policy = "store"
+
+[[providers]]
+name = "chain_snapshots"
+title = "Recorded option-chain snapshots (md.chain_snapshots)"
+kind = "local"
+enabled = true
+priority = 10
+verification = "verified"
+categories = ["option_chain"]
+freshness = { option_chain = "snapshot" }
+history = { option_chain = "forward only, from the first recorded snapshot; no free historical chains" }
+coverage = "Underlyings the recorder subscribes; empty until the recorder runs in market hours."
+timeout_s = 10
+retry_attempts = 1
+licence = "Own recording from the account holder's live feed"
+terms = "Personal research only."
+store_policy = "store"
+
+# ----------------------------------------------------------------------------- external MCP servers
+[[providers]]
+name = "trademcp"
+title = "TradeMCP (github.com/aswathas/TradeMCP, MIT)"
+kind = "mcp"
+enabled = false
+priority = 80
+verification = "unverified"
+categories = ["quote", "bars_1d", "fundamentals"]
+freshness = { quote = "delayed", bars_1d = "eod", fundamentals = "snapshot" }
+history = { bars_1d = "Yahoo history through the server; depth to be measured by the smoke run" }
+coverage = "Yahoo-listed NSE symbols; symbol master from NSE static archive CSVs."
+cache_ttl = { quote = 60, bars_1d = 3600, fundamentals = 86400 }
+rate_limit = { per_second = 1, per_minute = 20 }
+timeout_s = 30
+licence = "MIT (server code); data under Yahoo terms"
+terms = "Server: MIT, single author, pinned commit d15c18d (source reviewed 2026-12-18). Data underneath: Yahoo (delayed) via its unofficial endpoints, plus NSE static archive CSVs. Its Screener.in scraper is switched off (TRADEMCP_ENABLE_SCREENER_IN=0). Review finding: by default it sends a browser User-Agent and performs Yahoo's cookie+crumb handshake, which conflicts with the no-anti-bot-bypass rule; we set an honest User-Agent and no live call is made until the user decides (docs/implementation/provider-verification.md)."
+terms_url = "https://github.com/aswathas/TradeMCP"
+store_policy = "cache_only"
+
+[providers.mcp]
+transport = "stdio"
+env = { TRADEMCP_ENABLE_SCREENER_IN = "0", TRADEMCP_USER_AGENT = "retcom-gateway/0.1 (personal research)", TRADEMCP_MAX_CONCURRENCY = "1" }
+# 14 tools, discovered offline 2026-12-18 at d15c18d (tool list only, no tool calls)
+schema_sha256 = "007cdcb090bac0c246364d18950e192e6066a9d3b0e0e407c2d4e53074641f50"
+allowed_tools = ["trademcp_search_symbol", "trademcp_get_quote", "trademcp_get_price_history", "trademcp_get_fundamentals", "trademcp_get_financial_statements"]
+tool_for = { quote = "trademcp_get_quote", bars_1d = "trademcp_get_price_history", fundamentals = "trademcp_get_financial_statements" }
+
+[[providers]]
+name = "marketping"
+title = "MarketPing hosted MCP (filings, results calendar, FPI flows)"
+kind = "mcp"
+enabled = false
+priority = 60
+verification = "unverified"
+categories = ["filings", "flows", "calendar"]
+freshness = { filings = "delayed", flows = "eod", calendar = "snapshot" }
+history = { filings = "about 365 days of alerts, per the provider page" }
+coverage = "NSE and BSE filings as filed (with links), NSDL FPI flows, results calendar."
+daily_quota = 200
+cache_ttl = { filings = 900, flows = 21600, calendar = 21600 }
+rate_limit = { per_second = 1, per_minute = 10 }
+timeout_s = 30
+licence = "Proprietary service"
+terms = "Personal, informational, non-commercial use only (terms s.2, s.9). No copying, scraping, harvesting or redistribution (s.8). Free tier: 200 MCP calls/day, 5 companies (pricing page, checked 2026-12-14). So: live lookups only, short cache, only citations (title, URL, time) stored."
+terms_url = "https://marketping.in/terms"
+store_policy = "citations_only"
+
+[providers.mcp]
+transport = "streamable_http"
+url = "https://mcp.marketping.in/mcp"
+# 24 tools discovered 2026-12-18 (no auth needed for discovery); watchlist_add is denied by name
+schema_sha256 = "a0281e82f425de05ae75ab9a1c0137d107d92cb8f0ced5a317dd57d7a15d8127"
+allowed_tools = ["recent_alerts", "search_filings", "resolve_company", "company_snapshot", "results_calendar", "fpi_flows"]
+tool_for = { filings = "recent_alerts", flows = "fpi_flows", calendar = "results_calendar" }
+
+[[providers]]
+name = "nse_mcp"
+title = "NSE official MCP (nseindia.com/nse-mcp)"
+kind = "mcp"
+enabled = false
+priority = 40
+verification = "unverified"
+categories = ["bars_1d", "calendar"]
+coverage = "Not verified: the official page blocks automated reads. Tools, transport and terms unknown."
+licence = "NSEIL terms of use (to verify)"
+terms = "Governed by NSEIL Terms of Use, Disclaimer and Privacy Policy (page text). Not used until the tools and the permitted use are read on nseindia.com. The look-alike domains nse.in and nseindia.in are not NSE."
+terms_url = "https://www.nseindia.com/nse-mcp"
+store_policy = "cache_only"
+
+[providers.mcp]
+transport = "streamable_http"
+
+[[providers]]
+name = "indian_market_mcp"
+title = "indian-market-mcp (github.com/afthabvp/indian-market-mcp) - EXCLUDED"
+kind = "mcp"
+enabled = false
+priority = 1000
+verification = "excluded"
+categories = ["quote"]
+licence = "MIT"
+terms = "Excluded: scrapes nseindia.com (NSE terms of use forbid automated download; knowledge 23-financial-data/data-engineering.md s.6) and ships real-order broker tools (place_order, create_gtt_order)."
+terms_url = "https://github.com/afthabvp/indian-market-mcp"
+store_policy = "cache_only"
+
+[providers.mcp]
+transport = "stdio"

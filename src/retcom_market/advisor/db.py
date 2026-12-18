@@ -25,6 +25,7 @@ from sqlalchemy import (
     String,
     create_engine,
     event,
+    text,
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
@@ -384,8 +385,155 @@ class KbIngestRun(Base):
     error: Mapped[str] = mapped_column(String(300), default="")
 
 
+class ScanRun(Base):
+    """One market-wide scan (``scanner/engine.py``) of one strategy version: the bar day it
+    covered (the incremental cursor), counts, and why it was skipped if it was."""
+
+    __tablename__ = "scan_runs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    mode: Mapped[str] = mapped_column(String(10))  # eod | intraday
+    strategy_id: Mapped[str] = mapped_column(String(40))
+    strategy_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bar_day: Mapped[date | None] = mapped_column(Date, nullable=True)  # last bar day scanned
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    status: Mapped[str] = mapped_column(String(12))  # ok | skipped | error
+    symbols: Mapped[int] = mapped_column(Integer, default=0)
+    forming: Mapped[int] = mapped_column(Integer, default=0)
+    confirmed: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Opportunity(Base):
+    """A setup tracked across scans (``scanner/states.py``). One active row per
+    (strategy, version, symbol, side); a terminal row is never reopened."""
+
+    __tablename__ = "opportunities"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    strategy_id: Mapped[str] = mapped_column(String(40))
+    strategy_version: Mapped[int] = mapped_column(Integer)
+    agent: Mapped[str] = mapped_column(String(40), default="")
+    style: Mapped[str] = mapped_column(String(20), default="")
+    symbol: Mapped[str] = mapped_column(String(40))
+    side: Mapped[str] = mapped_column(String(4))
+    state: Mapped[str] = mapped_column(String(16))
+    setup_day: Mapped[date] = mapped_column(Date)  # first bar day the setup was seen
+    last_seen_day: Mapped[date] = mapped_column(Date)
+    trigger: Mapped[str] = mapped_column(String(120), default="")
+    trigger_level: Mapped[Decimal | None] = mapped_column(DecimalType, nullable=True)
+    entry: Mapped[Decimal | None] = mapped_column(DecimalType, nullable=True)
+    stop: Mapped[Decimal | None] = mapped_column(DecimalType, nullable=True)
+    targets: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    reasons: Mapped[list[str]] = mapped_column(JSON, default=list)
+    rec_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    data_quality: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class OpportunityEvent(Base):
+    """Every state change of an opportunity (append-only)."""
+
+    __tablename__ = "opportunity_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    opportunity_id: Mapped[str] = mapped_column(ForeignKey(f"{SCHEMA}.opportunities.id"))
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    from_state: Mapped[str] = mapped_column(String(16), default="")
+    to_state: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    scan_run_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 Index("ix_advisor_rec_status_tf", Recommendation.status, Recommendation.timeframe)
 Index("ix_advisor_kb_documents_kind", KbDocument.kind)
+Index("ix_advisor_scan_runs_strategy_started", ScanRun.strategy_id, ScanRun.started_at)
+Index("ix_advisor_opportunities_state_updated", Opportunity.state, Opportunity.updated_at)
+Index("ix_advisor_opportunities_symbol", Opportunity.symbol)
+Index(
+    "ix_advisor_opportunities_key",
+    Opportunity.strategy_id,
+    Opportunity.strategy_version,
+    Opportunity.symbol,
+    Opportunity.side,
+)
+Index("ix_advisor_opportunity_events_opp", OpportunityEvent.opportunity_id)
+
+
+ACTIVE_JOB = "status IN ('queued', 'running', 'paused')"
+
+
+class Job(Base):
+    """One unit of background work (``jobs/``). Claimed with ``FOR UPDATE SKIP LOCKED``; a lease
+    + heartbeat lets a restarted worker take back work whose worker died. ``dedupe_key`` is unique
+    among active jobs, so the same work is never queued twice."""
+
+    __tablename__ = "jobs"
+    __table_args__ = (
+        Index("ix_advisor_jobs_status_priority", "status", "priority", "run_after"),
+        Index("ix_advisor_jobs_kind_created", "kind", "created_at"),
+        Index(
+            "uq_advisor_jobs_dedupe_active",
+            "dedupe_key",
+            unique=True,
+            postgresql_where=text(ACTIVE_JOB),
+            sqlite_where=text(ACTIVE_JOB),
+        ),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    klass: Mapped[str] = mapped_column(String(12))  # monitor | scan | ingest | ... (jobs.toml)
+    priority: Mapped[int] = mapped_column(Integer)  # lower runs first
+    status: Mapped[str] = mapped_column(String(10))  # queued|running|paused|done|failed|cancelled
+    dedupe_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    progress: Mapped[int] = mapped_column(Integer, default=0)  # 0..100
+    progress_note: Mapped[str] = mapped_column(String(120), default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3)
+    run_after: Mapped[datetime] = mapped_column(UTCDateTime)
+    lease_until: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    worker: Mapped[str] = mapped_column(String(64), default="")
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    error: Mapped[str] = mapped_column(String(200), default="")
+    requested_by: Mapped[str] = mapped_column(String(40), default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class JobWorker(Base):
+    """Worker liveness for the System page: one row per worker name."""
+
+    __tablename__ = "job_workers"
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    heartbeat_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    state: Mapped[str] = mapped_column(String(12))  # running | draining | stopped
+    running: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str] = mapped_column(String(200), default="")
+
+
+class CalibrationReport(Base):
+    """Observed outcome rate per confidence band (``advisor/calibration.py``), from closed paper
+    trades only: live, out-of-sample results. Never backtest in-sample or holdout data."""
+
+    __tablename__ = "calibration_reports"
+    __table_args__ = (Index("ix_advisor_calibration_scope_created", "scope", "created_at"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    scope: Mapped[str] = mapped_column(String(60))  # all | agent:<name> | strategy:<id>
+    source: Mapped[str] = mapped_column(String(40))  # paper_closed
+    window_start: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    window_end: Mapped[datetime] = mapped_column(UTCDateTime)
+    n: Mapped[int] = mapped_column(Integer)
+    wins: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(14))  # calibrated | uncalibrated
+    bands: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    diagnostics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    note: Mapped[str] = mapped_column(String(300), default="")
 
 
 def make_engine(url: str) -> Engine:

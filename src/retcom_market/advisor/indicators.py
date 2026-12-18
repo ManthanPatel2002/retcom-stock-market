@@ -156,6 +156,25 @@ def adx(bars: Sequence[Bar], n: int = 14) -> Series:
     return out
 
 
+def bollinger(
+    closes: Sequence[Decimal], n: int = 20, k: Decimal = Decimal(2)
+) -> tuple[Series, Series, Series]:
+    """Bollinger Bands (knowledge 05-technical-analysis/indicators-volatility-volume.md):
+    middle = SMA(n); sigma = population standard deviation (ddof 0) of the last n closes;
+    upper/lower = middle ± k·sigma. Returns (middle, upper, lower)."""
+    _check(n)
+    mid = sma(closes, n)
+    up: Series = [None] * len(closes)
+    lo: Series = [None] * len(closes)
+    for i, m in enumerate(mid):
+        if m is None:
+            continue
+        var = sum(((c - m) ** 2 for c in closes[i - n + 1 : i + 1]), ZERO) / n
+        sd = var.sqrt()
+        up[i], lo[i] = m + k * sd, m - k * sd
+    return mid, up, lo
+
+
 def vwap(bars: Sequence[Bar]) -> Series:
     """Session VWAP using typical price; pass one session's bars."""
     out: Series = []

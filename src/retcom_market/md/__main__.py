@@ -30,6 +30,7 @@ from retcom_market.md.service import MdService, TickTee, replay_file
 from retcom_market.md.settings import MdSettings, get_settings
 from retcom_market.md.smartapi import SmartApiClient, SmartApiError
 from retcom_market.md.ws import FeedClient
+from retcom_market.safety import require_paper
 
 log = logging.getLogger("retcom_market.md")
 
@@ -332,6 +333,7 @@ def cmd_adjustment(a: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    require_paper()  # TRADING_MODE=paper or refuse to start (retcom_market/safety.py)
     p = argparse.ArgumentParser(prog="retcom_market.md")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check")
@@ -378,6 +380,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     co.add_argument("ref")
     co.add_argument("dest")
     dsa.add_parser("derive-validated").add_argument("ref")
+    from retcom_market.gateway import cli as gw_cli
+
+    gw_cli.add_parsers(sub)
     aj = sub.add_parser("adjustment", help="read-only price adjustment / vintage report")
     aj.add_argument("--root", default="")
     aj.add_argument("--cache", default="", help="advisor bar cache (universe.json)")
@@ -386,6 +391,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     a = p.parse_args(argv)
     if a.cmd == "adjustment":
         return cmd_adjustment(a)
+    if a.cmd in ("providers", "coverage"):
+        return gw_cli.run(get_settings(), a)
     if a.cmd == "dataset":
         if any(not t.isdigit() for t in getattr(a, "token", None) or []):
             p.error("token must be numeric")

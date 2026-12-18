@@ -97,6 +97,15 @@ def run(
     b.calc("macd_hist", "MACD histogram (12, 26, 9)", "macd(12,26) - signal(9)", q(hist, "ratio"))
     adx = ind.adx(bars, 14)[-1]
     b.calc("adx14", "ADX 14", "adx(14)", q(adx, "pct"))
+    bb_mid, bb_up, bb_lo = (s[-1] for s in ind.bollinger(closes, 20))
+    b.calc("bb_upper", "Bollinger upper (20, 2)", "sma20 + 2 * pstdev(close, 20)", q(bb_up), "INR")
+    b.calc("bb_lower", "Bollinger lower (20, 2)", "sma20 - 2 * pstdev(close, 20)", q(bb_lo), "INR")
+    pct_b = width = None
+    if bb_mid and bb_up is not None and bb_lo is not None and bb_up > bb_lo:
+        pct_b = (close - bb_lo) / (bb_up - bb_lo)
+        width = (bb_up - bb_lo) / bb_mid * 100
+    b.calc("bb_pct_b", "Bollinger %B", "(close - lower) / (upper - lower)", q(pct_b, "ratio"))
+    b.calc("bb_width", "Bollinger bandwidth", "(upper - lower) / sma20 * 100", q(width, "pct"), "%")
     atr = ind.atr(bars, tc.atr_period)[-1]
     b.calc("atr14", f"ATR {tc.atr_period}", f"atr({tc.atr_period})", q(atr), "INR")
     atr_pct = None if atr is None else atr / close * 100

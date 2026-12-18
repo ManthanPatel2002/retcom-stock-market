@@ -78,6 +78,19 @@ class Signal:
 
 
 @dataclass(frozen=True)
+class Forming:
+    """A setup whose filters all pass but whose trigger has not fired yet (scanner "forming").
+    ``waiting_for`` names the missing trigger; ``level`` is the price that would fire it, when
+    the rule has one. Never traded: only a confirmed ``Signal`` reaches the pipeline."""
+
+    symbol: str
+    side: Literal["buy", "sell"]
+    waiting_for: str
+    level: Decimal | None = None
+    reasons: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Context:
     """Everything a strategy may look at on ``asof`` — nothing later (look-ahead safe).
 
