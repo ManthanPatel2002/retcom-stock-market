@@ -1,6 +1,6 @@
 # Notes
 ## Done
-- 2026-12-18 market-intelligence (branch feat/market-intelligence, local only): data gateway + MCP client (gateway/), universe + EOD scanner + opportunity states (scanner/, bin/scanner), opportunity-event.v1 on ui:opps, job queue/worker/IST scheduler (jobs/, bin/jobs; deploy/retcom-worker.service NOT enabled), calibration from closed paper trades (advisor/calibration.py), Bollinger in the technical specialist, B-01 + TRADING_MODE=paper. Migrations 0010-0013 NOT applied to the live DB. Next: your decisions in workspace docs/implementation/FINAL_REPORT.md §24.
+- 2026-12-18 market-intelligence: merged (PR #7) and deployed. Live DB at SM 0013 / BE 0012 (0007 moved options_weekly, longterm_ft, intraday_news v1 to paper; backup ~/retcom-backups/pre_mi_2026-12-18.dump). retcom-worker enabled. Follow-up fix/mi-live-followups: coverage refresh merges a symbol's security rows (42 symbols have two tokens), provider_health summary counts ok/failed. Live gap: full-market daily bars end 2026-12-09 (only 224 symbols after), so the universe marks most symbols stale. Gateway: gateway/, scanner/ (bin/scanner), jobs/ (bin/jobs), advisor/calibration.py. Details: workspace docs/implementation/FINAL_REPORT.md.
 - 2026-12-04: Quote model + Yahoo provider (NSE/BSE), 18 tests.
 - 2026-12-04: Knowledge base `knowledge/` complete (58 topic files + README index + PLAN.md):
   01 history & basics (10), 02 official sources (8), 03 fundamentals (9), 04 investors (8),

@@ -190,3 +190,24 @@ def test_backtest_argv_is_bounded_and_shell_free() -> None:
 def test_bad_payloads_are_refused(kind: str, payload: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         validate_payload(kind, payload)
+
+
+def test_provider_health_summary_counts_ok_and_failed(
+    clean: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from retcom_market.gateway import cli
+    from retcom_market.jobs import handlers
+
+    async def fake(_s: MdSettings) -> list[dict[str, Any]]:
+        return [
+            {"name": "hist_db", "ok": True, "securities": 1},
+            {"name": "yahoo", "ok": False, "code": "timeout"},
+        ]
+
+    monkeypatch.setattr(cli, "_health", fake)
+    ctx = Ctx(clean, MdSettings(), CFG, Clock(), lambda _p, _n: False)
+    assert handlers.provider_health(ctx, {}) == {
+        "providers": 2,
+        "ok": 1,
+        "failed": {"yahoo": "timeout"},
+    }

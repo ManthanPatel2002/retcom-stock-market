@@ -155,11 +155,8 @@ def provider_health(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
 
     EmptyP.model_validate(raw)
     rows = asyncio.run(_health(ctx.settings))
-    states: dict[str, int] = {}
-    for r in rows:
-        st = str(r.get("state", "unknown"))
-        states[st] = states.get(st, 0) + 1
-    return {"providers": len(rows), "states": states}
+    failed = {str(r.get("name")): str(r.get("code", "error")) for r in rows if not r.get("ok")}
+    return {"providers": len(rows), "ok": len(rows) - len(failed), "failed": failed}
 
 
 class CalibrationP(_P):

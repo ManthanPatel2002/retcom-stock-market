@@ -142,11 +142,12 @@ def test_coverage_refresh_counts_years_gaps_and_staleness(engine: Engine, tmp_pa
             hdb.TradingDay.__table__.insert(),  # type: ignore[attr-defined]
             [{"day": d, "segment": "NSE_EQ", "kind": "normal", "source": "test"} for d in days],
         )
+        # 5: SHORT again under a second token, as live hist.securities has for some symbols
         secs = [
             {"security_id": i, "exchange": "NSE", "token": str(i), "kind": "EQ", "symbol": s,
              "series": "EQ", "name": s, "isin": None, "first_seen": days[0],
              "last_seen": days[-1], "active": True}
-            for i, s in ((1, "FULL"), (2, "SHORT"), (3, "OLD"), (4, "NONE"))
+            for i, s in ((1, "FULL"), (2, "SHORT"), (3, "OLD"), (4, "NONE"), (5, "SHORT"))
         ]  # fmt: skip
         c.execute(hdb.Security.__table__.insert(), secs)  # type: ignore[attr-defined]
 
@@ -160,7 +161,8 @@ def test_coverage_refresh_counts_years_gaps_and_staleness(engine: Engine, tmp_pa
 
         t1 = hdb.Candle1d.__table__  # type: ignore[attr-defined]
         c.execute(t1.insert(), bars(1, days))
-        c.execute(t1.insert(), bars(2, days[-300:-10] + days[-5:]))  # ~1.2 y with a gap
+        c.execute(t1.insert(), bars(2, days[-300:-10]))  # ~1.2 y with a gap ...
+        c.execute(t1.insert(), bars(5, days[-5:]))  # ... ending on the second token
         c.execute(t1.insert(), bars(3, days[:200]))  # stopped years ago
     from retcom_market.strategies.data import FUND_FILE
 
