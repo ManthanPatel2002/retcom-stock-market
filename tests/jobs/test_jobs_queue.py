@@ -43,6 +43,13 @@ def test_enqueue_dedupes_active_and_once(clean: Engine) -> None:
     assert q(clean, "prune", dedupe_key="k") is not None  # finished: free again
 
 
+def test_enqueue_many_times_on_one_connection(clean: Engine) -> None:
+    """The statement gets prepared after a few runs; the partial index must still match."""
+    ids = [q(clean, "prune", dedupe_key=f"slot-{i}") for i in range(30)]
+    assert None not in ids and len(set(ids)) == 30
+    assert q(clean, "prune", dedupe_key="slot-3") is None
+
+
 def test_claim_order_due_time_and_class_cap(clean: Engine) -> None:
     bt = q(clean, "backtest", payload={"strategy_id": "tech_pullback"})
     later = q(clean, "provider_health", run_after=T0 + timedelta(minutes=5))

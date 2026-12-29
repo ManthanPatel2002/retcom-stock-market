@@ -7,7 +7,7 @@ price *on the day*, so valuation is never taken from today.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -52,6 +52,19 @@ def passes_fundamentals(
     return True, f"fundamental score {s}/100 (FY ending {row.get('period_end')})"
 
 
+def memo[T](bars: Sequence[Bar], key: str, fn: Callable[[], T]) -> T:
+    """``fn()``, remembered on the engine's read-only view of one stock up to one day
+    (``engine.Upto``). A walk-forward asks for the same indicator once per parameter set. Only for
+    values that depend on nothing but ``bars`` and what ``key`` names."""
+    cache: dict[str, Any] | None = getattr(bars, "memo", None)
+    if cache is None:  # a plain list (live scans, tests)
+        return fn()
+    if key not in cache:
+        cache[key] = fn()
+    out: T = cache[key]
+    return out
+
+
 def closes(bars: Sequence[Bar]) -> list[Decimal]:
     return [b.close for b in bars]
 
@@ -63,13 +76,13 @@ def last(series: ind.Series) -> Decimal | None:
 def sma_last(bars: Sequence[Bar], n: int) -> Decimal | None:
     if len(bars) < n:
         return None
-    return sum((b.close for b in bars[-n:]), ZERO) / n
+    return memo(bars, f"sma{n}", lambda: sum((b.close for b in bars[-n:]), ZERO) / n)
 
 
 def atr_last(bars: Sequence[Bar], n: int = 14) -> Decimal | None:
     if len(bars) < n + 1:
         return None
-    return last(ind.atr(bars[-(n * 3 + 1) :], n))
+    return memo(bars, f"atr{n}", lambda: last(ind.atr(bars[-(n * 3 + 1) :], n)))
 
 
 def momentum_12_1(bars: Sequence[Bar]) -> Decimal | None:
@@ -86,10 +99,13 @@ def avg_volume(bars: Sequence[Bar], n: int = 20) -> Decimal:
 
 
 def turnover_cr(bars: Sequence[Bar], n: int = 20) -> Decimal:
-    xs = bars[-n:]
-    if not xs:
-        return ZERO
-    return sum((b.close * b.volume for b in xs), ZERO) / len(xs) / D(10_000_000)
+    def value() -> Decimal:
+        xs = bars[-n:]
+        if not xs:
+            return ZERO
+        return sum((b.close * b.volume for b in xs), ZERO) / len(xs) / D(10_000_000)
+
+    return memo(bars, f"turnover{n}", value)
 
 
 def nifty_uptrend(index: Mapping[str, Sequence[Bar]], n: int = 50) -> bool:

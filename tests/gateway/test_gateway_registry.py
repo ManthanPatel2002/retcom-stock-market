@@ -216,3 +216,29 @@ def test_default_providers_file_is_valid_and_external_mcp_starts_disabled() -> N
     raw = str(f.model_dump()).lower()
     for word in ("password", "api_key", "secret=", "totp"):
         assert word not in raw  # no credentials in provider config
+
+
+async def test_health_run_gives_its_connections_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The worker runs this every 30 minutes; a pool left open each time exhausts PostgreSQL."""
+    from types import SimpleNamespace
+
+    from retcom_market.gateway import cli, factory, registry
+
+    closed: list[str] = []
+
+    async def close_redis() -> None:
+        closed.append("redis")
+
+    async def broken(gateway: object) -> list[dict[str, object]]:
+        raise RuntimeError("provider check crashed")
+
+    built = SimpleNamespace(
+        gateway=SimpleNamespace(adapters={}),
+        engine=SimpleNamespace(dispose=lambda: closed.append("db")),
+        redis=SimpleNamespace(aclose=close_redis),
+    )
+    monkeypatch.setattr(factory, "build", lambda s: built)
+    monkeypatch.setattr(registry, "gather_health", broken)
+    with pytest.raises(RuntimeError):
+        await cli._health(SimpleNamespace())  # type: ignore[arg-type]
+    assert closed == ["redis", "db"]

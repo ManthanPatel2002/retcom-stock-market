@@ -20,6 +20,34 @@ days = "trading"
 every_min = 15
 between = ["09:30", "15:30"]
 
+# Safety work that used to run inside the advisor timers (advisor-run.sh, agents run). It must keep
+# running when research is started by hand only: stops, targets, expiry, drift and drawdown rules.
+[[job]]
+name = "paper_update"
+kind = "paper_update"
+days = "trading"
+every_min = 30
+between = ["09:35", "15:35"]
+
+[[job]]
+name = "paper_update_eod"
+kind = "paper_update"
+days = "trading"
+at = "19:30"
+
+# After the evening download (20:45): the final daily bars.
+[[job]]
+name = "paper_update_final"
+kind = "paper_update"
+days = "trading"
+at = "21:15"
+
+[[job]]
+name = "paper_guard"
+kind = "paper_guard"
+days = "trading"
+at = "21:25"
+
 [[job]]
 name = "scan_eod"
 kind = "scan_eod"

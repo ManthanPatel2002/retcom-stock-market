@@ -174,6 +174,11 @@ NEW_SINCE_LIVE = {
     "advisor.jobs": 0,  # 0012 job queue
     "advisor.job_workers": 0,
     "advisor.calibration_reports": 0,  # 0013 calibration
+    "advisor.research_sessions": 0,  # 0014 manual research sessions
+    "advisor.research_stages": 0,
+    "advisor.research_events": 0,
+    "advisor.research_hypotheses": 0,
+    "advisor.llm_calls": 0,
 }
 
 

@@ -28,6 +28,7 @@ class WorkerCfg(_Strict):
     backoff_max_s: Annotated[int, Field(ge=1, le=86400)] = 3600
     retention_days: Annotated[int, Field(ge=1, le=3650)] = 30
     drain_s: Annotated[int, Field(ge=0, le=600)] = 60
+    reserved: Name | None = None  # the last free slot starts only jobs of this class
 
     @model_validator(mode="after")
     def _lease_covers_heartbeat(self) -> WorkerCfg:
@@ -56,6 +57,8 @@ class JobsCfg(_Strict):
         bad = {k: c for k, c in self.kinds.items() if c not in self.classes}
         if bad:
             raise ValueError(f"kinds with an unknown class: {sorted(bad)}")
+        if self.worker.reserved is not None and self.worker.reserved not in self.classes:
+            raise ValueError("worker.reserved is not a class")
         return self
 
 

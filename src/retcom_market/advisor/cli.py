@@ -223,7 +223,8 @@ def cmd_data_options(s: Session, a: argparse.Namespace) -> int:
     return emit({"snapshot_id": sid, "as_of": now, **payload})
 
 
-def cmd_regime(s: Session, a: argparse.Namespace) -> int:
+def save_regime(s: Session, run_id: str) -> dict[str, Any]:
+    """Classify the market regime from daily bars and store it as this run's snapshot."""
     idx, fetched = datasvc.histories(
         "index", {k: mk.INDEX_TICKERS[k] for k in ("NIFTY", "INDIAVIX")}
     )
@@ -240,18 +241,33 @@ def cmd_regime(s: Session, a: argparse.Namespace) -> int:
         "nifty_bar_date": nifty[-1].ts.date().isoformat() if nifty else None,
     }
     sid = store.save_snapshot(
-        s, kind="regime", source="yahoo+rules", as_of=fetched, payload=payload, run_id=a.run
+        s, kind="regime", source="yahoo+rules", as_of=fetched, payload=payload, run_id=run_id
     )
-    return emit({"snapshot_id": sid, "as_of": fetched, **payload})
+    return {"snapshot_id": sid, "as_of": fetched, **payload}
+
+
+def cmd_regime(s: Session, a: argparse.Namespace) -> int:
+    return emit(save_regime(s, a.run))
+
+
+def save_news_check(
+    s: Session,
+    run_id: str,
+    scope: str,
+    symbols: Sequence[str] = (),
+    window_days: int | None = None,
+) -> dict[str, Any]:
+    """Run the NEWS-CHECK data step and store it as this run's snapshot."""
+    res = newscheck.check(scope, symbols, now_utc(), window_days)
+    sid = store.save_snapshot(
+        s, kind="news_check", source="news_sync", as_of=now_utc(), payload=res, run_id=run_id
+    )
+    return {"snapshot_id": sid, **res}
 
 
 def cmd_news_check(s: Session, a: argparse.Namespace) -> int:
     syms = [x.strip().upper() for x in a.symbols.split(",") if x.strip()] if a.symbols else []
-    res = newscheck.check(a.scope, syms, now_utc(), a.window_days)
-    sid = store.save_snapshot(
-        s, kind="news_check", source="news_sync", as_of=now_utc(), payload=res, run_id=a.run
-    )
-    return emit({"snapshot_id": sid, **res})
+    return emit(save_news_check(s, a.run, a.scope, syms, a.window_days))
 
 
 # bookkeeping keys stored next to a FundamentalRow (status of each value, provenance)
@@ -543,11 +559,14 @@ def _bars_for_paper() -> Any:
     return bars_for
 
 
+def update_paper(s: Session) -> list[dict[str, str]]:
+    """Re-simulate every open paper trade on real bars (stops, targets, expiry)."""
+    return store.update_paper(s, _bars_for_paper(), default_rules(), now_utc())
+
+
 def cmd_paper(s: Session, a: argparse.Namespace) -> int:
     if a.paper_cmd == "update":
-        return emit(
-            {"changes": store.update_paper(s, _bars_for_paper(), default_rules(), now_utc())}
-        )
+        return emit({"changes": update_paper(s)})
     rows = s.execute(
         select(db.Recommendation, db.PaperTrade)
         .join(db.PaperTrade, db.PaperTrade.rec_id == db.Recommendation.id)

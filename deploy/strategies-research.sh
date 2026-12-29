@@ -5,6 +5,10 @@
 set -u
 cd "$(dirname "$0")/.."
 PY=.venv/bin/python
+# Manual mode (default): full research starts only from Start Researching in the app.
+if [[ "$($PY -m retcom_market.research mode)" != scheduled ]]; then
+  echo "skip: RESEARCH_TRIGGER_MODE is manual"; exit 0
+fi
 for id in options_weekly swing_ft longterm_ft options_intraday intraday_news; do
   timeout 3h nice -n 15 $PY -m retcom_market.strategies backtest --id "$id" || echo "backtest $id failed"
   timeout 6h nice -n 15 $PY -m retcom_market.strategies backtest --id "$id" --walk-forward || echo "walk-forward $id failed"

@@ -61,6 +61,8 @@ where = ["src"]
 "retcom_market.validation" = ["defaults/*.toml"]
 "retcom_market.analysis" = ["defaults/*.toml"]
 "retcom_market.gateway" = ["defaults/*.toml"]
+"retcom_market.llm" = ["defaults/*.toml"]
+"retcom_market.research" = ["defaults/*.toml"]
 "retcom_market" = ["py.typed"]
 
 [tool.pytest.ini_options]

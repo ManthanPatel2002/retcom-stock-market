@@ -23,6 +23,7 @@ from sqlalchemy import (
     MetaData,
     Numeric,
     String,
+    UniqueConstraint,
     create_engine,
     event,
     text,
@@ -534,6 +535,130 @@ class CalibrationReport(Base):
     bands: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
     diagnostics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     note: Mapped[str] = mapped_column(String(300), default="")
+
+
+class ResearchSession(Base):
+    """One manually started research session (``research/``). ``active`` is TRUE while the session
+    is live and NULL afterwards; its unique constraint allows one live session at a time."""
+
+    __tablename__ = "research_sessions"
+    __table_args__ = (
+        UniqueConstraint("active", name="uq_advisor_research_sessions_active"),
+        UniqueConstraint(
+            "user_id", "idempotency_key", name="uq_advisor_research_sessions_user_key"
+        ),
+        Index("ix_advisor_research_sessions_created", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer)
+    idempotency_key: Mapped[str] = mapped_column(String(64))
+    trigger: Mapped[str] = mapped_column(String(12), default="manual")
+    # queued | running | cancelling | completed | partial | failed | cancelled
+    status: Mapped[str] = mapped_column(String(12), default="queued")
+    active: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    phase: Mapped[str] = mapped_column(String(16))  # research/phase.py
+    session_day: Mapped[date] = mapped_column(Date)  # last completed trading session
+    calendar_note: Mapped[str] = mapped_column(String(60), default="")
+    run_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    error: Mapped[str] = mapped_column(String(300), default="")
+
+
+class ResearchStage(Base):
+    """One step of a session; the work itself is a row in ``jobs`` (``job_id``). ``result`` is
+    written in the same transaction as the step's effects, so a repeated job changes nothing."""
+
+    __tablename__ = "research_stages"
+    session_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey(f"{SCHEMA}.research_sessions.id"), primary_key=True
+    )
+    key: Mapped[str] = mapped_column(String(48), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(80))
+    agent: Mapped[str] = mapped_column(String(40), default="")
+    # pending | queued | running | completed | failed | skipped | cancelled
+    status: Mapped[str] = mapped_column(String(12), default="pending")
+    job_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    attempt: Mapped[int] = mapped_column(Integer, default=1)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    error: Mapped[str] = mapped_column(String(300), default="")
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class ResearchEvent(Base):
+    """Append-only log of a session (shown in the UI, kept for audit)."""
+
+    __tablename__ = "research_events"
+    __table_args__ = (Index("ix_advisor_research_events_session", "session_id", "id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey(f"{SCHEMA}.research_sessions.id")
+    )
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    stage: Mapped[str] = mapped_column(String(48), default="")
+    level: Mapped[str] = mapped_column(String(8), default="info")  # info | warn | error
+    message: Mapped[str] = mapped_column(String(300))
+
+
+class ResearchHypothesis(Base):
+    """A strategy idea an agent proposed in a session and what became of it. A testable idea is a
+    new ``candidate`` strategy version; an idea that needs new rules goes to the backlog."""
+
+    __tablename__ = "research_hypotheses"
+    __table_args__ = (
+        Index("ix_advisor_research_hypotheses_session", "session_id"),
+        Index("ix_advisor_research_hypotheses_strategy", "strategy_id"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey(f"{SCHEMA}.research_sessions.id")
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    agent: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str] = mapped_column(String(12))  # param_change | new_rule
+    strategy_id: Mapped[str] = mapped_column(String(40), default="")
+    params: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    text: Mapped[str] = mapped_column(String(1000))
+    # testing | duplicate | rejected | backlog | passed | failed | not_tested
+    status: Mapped[str] = mapped_column(String(12))
+    reason: Mapped[str] = mapped_column(String(500), default="")
+    version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    trial_no: Mapped[int] = mapped_column(Integer, default=0)  # versions of the strategy so far
+    request_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class LlmCall(Base):
+    """One HTTP request to the LLM provider: usage, latency, outcome. Never the prompt text or
+    the key. The row is written before the request, so a crash still counts against the budget."""
+
+    __tablename__ = "llm_calls"
+    __table_args__ = (
+        Index("ix_advisor_llm_calls_session", "session_id"),
+        Index("ix_advisor_llm_calls_created", "created_at"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now_utc)
+    session_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    provider: Mapped[str] = mapped_column(String(20), default="openrouter")
+    role: Mapped[str] = mapped_column(String(40))
+    requested: Mapped[list[str]] = mapped_column(JSON)
+    model: Mapped[str] = mapped_column(String(100), default="")  # the one that answered
+    status: Mapped[str] = mapped_column(String(10), default="started")  # started | ok | error
+    error_code: Mapped[str] = mapped_column(String(20), default="")
+    http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[Decimal | None] = mapped_column(DecimalType, nullable=True)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    prompt_sha256: Mapped[str] = mapped_column(String(64), default="")
 
 
 def make_engine(url: str) -> Engine:

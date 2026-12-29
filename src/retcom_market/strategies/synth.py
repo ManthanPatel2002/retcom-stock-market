@@ -183,6 +183,7 @@ def option_trade(
         net.quantize(Decimal("0.01")),
         True,
         sig.reasons,
+        charges.quantize(Decimal("0.01")),
     )
 
 

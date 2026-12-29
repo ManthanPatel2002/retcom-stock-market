@@ -79,11 +79,11 @@ def test_wrong_key_or_damaged_file_is_ignored(tmp_path: Path) -> None:
     cp = ckpt.Checkpoint(tmp_path, key(data), "toy")
     cp.path.write_text("{not json")
     assert cp.load(3) == {}
-    cp.path.write_text(json.dumps({"v": 1, "key": "other", "windows": {}}))
+    cp.path.write_text(json.dumps({"v": ckpt.VERSION, "key": "other", "windows": {}}))
     assert cp.load(3) == {}
     good = wf(data, None)
     trade = good.oos_trades[0].as_dict()
-    bad = {"v": 1, "key": cp.key, "windows": {"0": {
+    bad = {"v": ckpt.VERSION, "key": cp.key, "windows": {"0": {
         "best": {"hold": "2"}, "best_e": 0.5, "best_trades": 3,
         "test": [[{**trade, "evil": 1}], [], []]}}}  # fmt: skip
     cp.path.write_text(json.dumps(bad))

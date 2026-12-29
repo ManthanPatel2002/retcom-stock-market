@@ -130,6 +130,11 @@ async def _health(s: MdSettings) -> list[dict[str, Any]]:
         for ad in b.gateway.adapters.values():
             if isinstance(ad, McpAdapter):
                 await ad.aclose()
+        # The worker calls this every 30 minutes in one process: give the connections back.
+        if b.redis is not None:
+            await b.redis.aclose()
+        if b.engine is not None:
+            b.engine.dispose()
 
 
 def run(s: MdSettings, a: argparse.Namespace) -> int:

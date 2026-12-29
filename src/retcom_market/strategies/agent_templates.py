@@ -17,6 +17,7 @@ quarterly-results}.md, 05-technical-analysis/breadth-and-relative-strength.md.
 
 from __future__ import annotations
 
+import bisect
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, time
 from decimal import Decimal
@@ -60,14 +61,14 @@ def _first_of_month(ctx: Context) -> bool:
 def _ret(bars: Sequence[Bar], n: int) -> Decimal | None:
     if len(bars) <= n or bars[-n - 1].close <= 0:
         return None
-    return (bars[-1].close / bars[-n - 1].close - 1) * 100
+    return fx.memo(bars, f"ret{n}", lambda: (bars[-1].close / bars[-n - 1].close - 1) * 100)
 
 
 def rs_ranks(ctx: Context, n: int = 126) -> dict[str, Decimal]:
     """Percentile (0-100) of each symbol's ``n``-day return within today's universe."""
     rets = {s: r for s, b in ctx.bars.items() if (r := _ret(b, n)) is not None}
     vals = sorted(rets.values())
-    return {s: D(sum(1 for x in vals if x <= r)) / len(vals) * 100 for s, r in rets.items()}
+    return {s: D(bisect.bisect_right(vals, r)) / len(vals) * 100 for s, r in rets.items()}
 
 
 def weekly_atr(bars: Sequence[Bar], n: int = 14) -> Decimal | None:
@@ -204,6 +205,14 @@ class TechPullback:
         Param("hold", D(10), D(30), D(20), D(5), "max holding days"),
     )
 
+    @staticmethod
+    def _trend(b: Sequence[Bar]) -> tuple[Decimal | None, ...]:
+        """SMA200, SMA50, SMA50 five days ago, EMA20, EMA50, RSI14 on the last 260 closes."""
+        c = fx.closes(b[-260:])
+        s50 = ind.sma(c, 50)
+        return (ind.sma(c, 200)[-1], s50[-1], s50[-6], ind.ema(c, 20)[-1], ind.ema(c, 50)[-1],
+                ind.rsi(c, 14)[-1])  # fmt: skip
+
     def _filters(
         self, b: Sequence[Bar], p: Params, rs: Decimal
     ) -> tuple[Decimal, Decimal, Decimal, Decimal] | None:
@@ -211,9 +220,7 @@ class TechPullback:
         days with RSI in band. Returns (EMA20, EMA50, RSI14, ATR) or None."""
         if not _liquid(b, 260) or rs < p["rs_min"]:
             return None
-        c = fx.closes(b[-260:])
-        s200, s50, s50_5 = ind.sma(c, 200)[-1], ind.sma(c, 50)[-1], ind.sma(c, 50)[-6]
-        e20, e50, r14 = ind.ema(c, 20)[-1], ind.ema(c, 50)[-1], ind.rsi(c, 14)[-1]
+        s200, s50, s50_5, e20, e50, r14 = fx.memo(b, "pullback", lambda: self._trend(b))
         a = fx.atr_last(b)
         if (
             s200 is None
@@ -223,7 +230,7 @@ class TechPullback:
             or e50 is None
             or r14 is None
             or a is None
-            or not (c[-1] > s200 and e20 > e50 and s50 > s50_5)
+            or not (b[-1].close > s200 and e20 > e50 and s50 > s50_5)
         ):
             return None
         touched = any(x.low <= max(e20, e50) for x in b[-3:])

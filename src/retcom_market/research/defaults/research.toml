@@ -1,0 +1,15 @@
+# Manual research sessions. [Strategy] defaults for a 6 GB home machine; change freely.
+
+max_sessions_per_day = 8       # per IST day, all users
+retry_hours = 12               # a finished session can be retried for this long
+max_backtests = 3              # new or untested strategy versions backtested per session
+max_ideas_per_agent = 2
+max_versions_per_strategy = 25 # more variants of one template = more luck, less evidence
+backtest_timeframes = ["1d"]   # 1-minute strategies take hours: run those by hand
+backtest_wait_h = 3            # give up on a backtest that waits this long for free memory
+refresh_below_pct = 97         # download daily bars when fewer symbols are up to date
+refresh_timeout_min = 20       # daily bar download
+shortlist = 8                  # symbols per agent sent as evidence
+news_items = 25
+max_evidence_chars = 30000     # per agent prompt; the longest lists are cut and labelled
+min_bars_current_pct = 80      # below this share of up-to-date symbols the session warns

@@ -11,12 +11,14 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import create_engine
+from sqlalchemy.pool import NullPool
 
 from retcom_market.agents.service import SourceResult
 from retcom_market.md.settings import MdSettings
 from retcom_market.strategies import data as sdata
 from retcom_market.strategies import livesource as ls
 from retcom_market.strategies.base import Strategy
+from retcom_market.strategies.engine import Dataset
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -32,7 +34,8 @@ class LiveSource:
             st = MdSettings()
             if st.database_url is None:
                 raise LookupError("DATABASE_URL is not set (stock-market/.env)")
-            self._eng = create_engine(st.database_url.get_secret_value(), pool_pre_ping=True)
+            # No pool: the job worker makes one of these per scan and must not keep connections.
+            self._eng = create_engine(st.database_url.get_secret_value(), poolclass=NullPool)
             self._data = sdata.build(
                 self._eng,
                 st.data_dir(),
@@ -42,6 +45,11 @@ class LiveSource:
                 legacy_zero=sdata.LIVE_LEGACY_ZERO,
             )
         return self._eng, self._data
+
+    def dataset(self) -> Dataset:
+        """The loaded market data (research sessions build agent evidence from it)."""
+        data: Dataset = self._ensure()[1]
+        return data
 
     def run(self, strat: Strategy, params: Mapping[str, Decimal]) -> SourceResult:
         try:

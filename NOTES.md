@@ -178,7 +178,17 @@
   picks held N sessions inside the window, delivery charges + slippage, vs NIFTY and vs the screened universe,
   score-band calibration, coverage per rebalance). Both replay CLIs take `--final --ledger` for the one recorded
   holdout read (checked before any bar is loaded).
+- 2026-12-28: Manual research sessions (`research/`, `llm/`, SM migration 0014; docs/implementation/manual-research-*.md in
+  the workspace). One button → readiness → prices → scan + evidence → 5 agents (OpenRouter, checked JSON) → consensus/risk →
+  ideas → candidate versions → real backtests → gates. `RESEARCH_TRIGGER_MODE=manual` (default) makes the research timers
+  skip. Paper update and drawdown guard are now worker jobs; one worker slot is reserved for them. Backtest metrics extended
+  (Sortino, exposure, regimes, NIFTY). Fixed: queue backtests aborted on 12 cores (Polars threads vs the 2 GB cap).
+  Walk-forward ~15x faster (`factors.memo` remembers indicators per stock and day; same trades).
+- 2026-12-29: Worker fixes found at go-live: `provider_health` and the agent scan left DB connections open (57 idle, cause of
+  "too many clients"); `queue.enqueue` failed after ~10 inserts on one connection (bound values in the ON CONFLICT condition).
 ## Next
+- Manual research go-live (needs approval): docs/implementation/manual-research-roadmap.md. Then `python -m
+  retcom_market.research probe` with the real key: live model answers are untested.
 - Screen replay (`analysis/screen_replay.py`) cannot measure anything on today's fundamentals file: the screen needs
   4 filed annual results and no company has them before 2025-11-15. Re-run it after a deeper fundamentals-history
   fetch (FD-3) or once 2026 results mature.

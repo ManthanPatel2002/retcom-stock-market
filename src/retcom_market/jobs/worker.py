@@ -1,6 +1,7 @@
-"""The job worker: heartbeats, schedule ticks, lease recovery, resource-gated claims, one thread
-per running job (a backtest's thread only supervises its subprocess). ``step()`` is one loop
-iteration so tests can drive it; ``run()`` loops until asked to stop, then drains."""
+"""The job worker: heartbeats, schedule ticks, lease recovery, the live research session,
+resource-gated claims, one thread per running job (a backtest's thread only supervises its
+subprocess). ``step()`` is one loop iteration so tests can drive it; ``run()`` loops until asked to
+stop, then drains."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -22,6 +24,7 @@ from retcom_market.jobs import queue, resources, scheduler
 from retcom_market.jobs.config import JobsCfg, ScheduleCfg
 from retcom_market.jobs.handlers import HANDLERS, SECRETISH, Ctx, JobStopped
 from retcom_market.md.settings import MdSettings
+from retcom_market.research import session as research
 
 log = logging.getLogger("retcom.jobs.worker")
 SCHEDULE_GRACE = timedelta(minutes=10)  # on start, slots this recent still run
@@ -67,6 +70,8 @@ class Worker:
         self.last_recover = datetime.min.replace(tzinfo=UTC)
         self.waiting: dict[str, str] = {}
         self.state = "running"
+        self.has_research = False
+        self.research_check = self.started
 
     # -- one iteration ---------------------------------------------------------------------
     def step(self) -> list[int]:
@@ -84,9 +89,11 @@ class Worker:
             scheduler.tick(self.engine, self.cfg, self.schedule, self.last_tick, now,
                            self.is_trading)  # fmt: skip
             self.last_tick = now
+        if self.state == "running":
+            self._research(now)
         started: list[int] = []
         while self.state == "running" and len(self.running) < self.cfg.worker.slots:
-            allowed = self._allowed()
+            allowed = self._reserve(self._allowed())
             job = queue.claim(self.engine, self.cfg, self.name, now, allowed)
             if job is None:
                 break
@@ -109,6 +116,31 @@ class Worker:
             else:
                 self.waiting[name] = why
         return ok
+
+    def _reserve(self, allowed: list[str]) -> list[str]:
+        """Keep the last free slot for the reserved class (position monitoring)."""
+        keep = self.cfg.worker.reserved
+        if keep is None or self.cfg.worker.slots - len(self.running) > 1:
+            return allowed
+        if any(r.job.klass == keep for r in self.running.values()):
+            return allowed
+        return [c for c in allowed if c == keep]
+
+    def _research(self, now: datetime) -> None:
+        """Move the live research session forward. A failure here never stops other jobs."""
+        if not self.has_research:
+            if now < self.research_check:
+                return
+            self.research_check = now + timedelta(minutes=5)
+            self.has_research = inspect(self.engine).has_table(
+                adb.ResearchSession.__tablename__, schema=adb.SCHEMA
+            )
+            if not self.has_research:  # migration 0014 has not run yet
+                return
+        try:
+            research.advance(self.engine, self.cfg, now)
+        except Exception as e:
+            log.warning("research session step failed: %s", type(e).__name__)
 
     def _heartbeat(self, now: datetime) -> None:
         for r in list(self.running.values()):

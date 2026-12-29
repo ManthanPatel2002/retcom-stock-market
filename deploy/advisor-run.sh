@@ -14,6 +14,10 @@ exec 9>"${XDG_RUNTIME_DIR:-/tmp}/retcom-advisor.lock"
 if ! flock -w 600 9; then echo "another advisor run is still active; skipping" >>"$LOG"; exit 0; fi
 
 cd "$SM"
+# Manual mode (default): full research starts only from Start Researching in the app.
+if [[ "$("$SM/.venv/bin/python" -m retcom_market.research mode)" != scheduled ]]; then
+  echo "skip: RESEARCH_TRIGGER_MODE is manual" >>"$LOG"; exit 0
+fi
 # Trading-day gate (weekly/review run on Saturdays). Expiry runs only the evening before weekly expiry.
 GATE="$("$SM/.venv/bin/python" - "$TYPE" <<'PY'
 import sys

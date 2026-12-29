@@ -149,7 +149,7 @@ def scan(
                     bullish=_bullish(sig),
                     candidate=cand.model_dump(mode="json"),
                     reasons=[r[:200] for r in sig.reasons],
-                    knowledge=list(_knowledge(strat)),
+                    knowledge=list(knowledge_of(strat)),
                     data_coverage=res.coverage,
                 )
                 s.add(row)
@@ -159,7 +159,8 @@ def scan(
     return out
 
 
-def _knowledge(strat: Strategy) -> tuple[str, ...]:
+def knowledge_of(strat: Strategy) -> tuple[str, ...]:
+    """The knowledge files a strategy's rules come from."""
     from retcom_market.strategies.live import KNOWLEDGE
 
     if strat.id in KNOWLEDGE:

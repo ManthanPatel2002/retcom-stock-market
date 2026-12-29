@@ -7,10 +7,8 @@ LLM agents by the guard hook; the web app reaches the same functions through the
 from __future__ import annotations
 
 import argparse
-import contextlib
-import io
 import json
-from argparse import Namespace
+from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -27,6 +25,7 @@ from retcom_market.advisor.rules import default_rules, load_rules
 from retcom_market.agents import lifecycle, service
 from retcom_market.agents.catalog import meta, strategies_of
 from retcom_market.agents.registry import AGENTS, HORIZONS, SKILLS, TRADERS, canonical
+from retcom_market.research import config as research_config
 from retcom_market.strategies.templates import REGISTRY
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -54,7 +53,7 @@ def add_parsers(sub: Any) -> None:
     ag.add_argument("--horizon", choices=HORIZONS)
     ag.add_argument("--run")
     ag.add_argument("--when", choices=("daily", "intraday"), default="daily")
-    ag.add_argument("--force", action="store_true", help="run on a weekend (testing)")
+    ag.add_argument("--force", action="store_true", help="run on a weekend or in manual mode")
     ag.add_argument("--day", help="replay: past trading day to replay (dry run)")
     ag.add_argument("--apply", action="store_true", help="reweight: write the new weights (user)")
     ag.add_argument("--reason", default="")
@@ -82,11 +81,6 @@ def add_parsers(sub: Any) -> None:
     rr.add_argument("--result", default="")
 
 
-def _quiet(fn: Any, *args: Any) -> None:
-    with contextlib.redirect_stdout(io.StringIO()):
-        fn(*args)
-
-
 def _adopted(s: Session) -> Any:
     from retcom_market.strategies import live
 
@@ -96,7 +90,7 @@ def _adopted(s: Session) -> Any:
     return f
 
 
-def _red_flags(s: Session) -> Any:
+def red_flags(s: Session) -> Any:
     def f(symbols: list[str]) -> list[str]:
         return [x for x, flags in acli.red_flags(s, symbols).items() if flags]
 
@@ -144,6 +138,8 @@ def cmd_agents(s: Session, a: argparse.Namespace) -> int:
 
         return acli.emit(service.scan(s, LiveSource(), a.agent, a.horizon, a.run, _adopted(s)))
     if c == "run":
+        if not a.force and research_config.trigger_mode() == "manual":
+            return acli.emit({"skipped": research_config.MANUAL_SKIP})
         return acli.emit(run_code_only(s, a.when, a.force))
     if c == "replay":
         from retcom_market.agents import replay
@@ -178,6 +174,32 @@ def cmd_agents(s: Session, a: argparse.Namespace) -> int:
     return acli.fail(f"unknown agents command {c}")
 
 
+def scan_traders(
+    s: Session,
+    src: Any,
+    want_1m: bool,
+    run_id: str,
+    on_step: Callable[[str], None] = lambda _agent: None,
+) -> list[dict[str, Any]]:
+    """Scan every trader's strategies of one timeframe (1m intraday or 1d daily) into a run."""
+    scans = []
+    for agent in TRADERS:
+        on_step(agent)
+        for hz in AGENTS[agent].horizons:
+            if not any((x.timeframe == "1m") == want_1m for x in strategies_of(agent, hz)):
+                continue
+            res = service.scan(s, _Filtered(src, want_1m), agent, hz, run_id, _adopted(s))
+            scans.append(
+                {
+                    "agent": agent,
+                    "horizon": hz,
+                    "candidates": len(res["candidates"]),
+                    "strategies": res["strategies"],
+                }
+            )
+    return scans
+
+
 def run_code_only(
     s: Session,
     when: str,
@@ -194,36 +216,12 @@ def run_code_only(
     if today.weekday() >= 5 and not force:
         return {"skipped": "weekend"}
     if when == "daily" and src is None:  # close paper trades on today's bars first
-        _quiet(acli.cmd_paper, s, Namespace(paper_cmd="update"))
+        acli.update_paper(s)
     rid = store.new_run(s, "intraday" if when == "intraday" else "eod", now)
-    _quiet(acli.cmd_regime, s, Namespace(run=rid))
-    _quiet(
-        acli.cmd_news_check,
-        s,
-        Namespace(
-            scope="intraday" if when == "intraday" else "swing",
-            symbols="",
-            window_days=None,
-            run=rid,
-        ),
-    )
-    src = src or LiveSource(today)
-    want_1m = when == "intraday"
-    scans = []
-    for agent in TRADERS:
-        for hz in AGENTS[agent].horizons:
-            if not any((x.timeframe == "1m") == want_1m for x in strategies_of(agent, hz)):
-                continue
-            res = service.scan(s, _Filtered(src, want_1m), agent, hz, rid, _adopted(s))
-            scans.append(
-                {
-                    "agent": agent,
-                    "horizon": hz,
-                    "candidates": len(res["candidates"]),
-                    "strategies": res["strategies"],
-                }
-            )
-    decisions = service.run_consensus(s, rid, _red_flags(s))
+    acli.save_regime(s, rid)
+    acli.save_news_check(s, rid, "intraday" if when == "intraday" else "swing")
+    scans = scan_traders(s, src or LiveSource(today), when == "intraday", rid)
+    decisions = service.run_consensus(s, rid, red_flags(s))
     cfg = load_risk_config()
     sub = service.submit(s, rid, cfg, default_rules(), now)
     paused = service.drawdown_guard(s, cfg, now)
@@ -267,7 +265,7 @@ def cmd_consensus(s: Session, a: argparse.Namespace) -> int:
         rows = s.scalars(select(db.Decision).where(db.Decision.run_id == a.run)).all()
         return acli.emit({"run_id": a.run, "decisions": [service.decision_json(d) for d in rows]})
     if a.consensus_cmd == "run":
-        rows = service.run_consensus(s, a.run, _red_flags(s))
+        rows = service.run_consensus(s, a.run, red_flags(s))
         return acli.emit({"run_id": a.run, "decisions": [service.decision_json(d) for d in rows]})
     drops: dict[str, str] = {}
     for x in a.drop:
@@ -399,7 +397,7 @@ def _cmd_backtest(s: Session, a: argparse.Namespace) -> int:
         }
     out = abt.evaluate_version(
         s,
-        abt.EngineRunner(data, rules),
+        abt.EngineRunner(data, rules, n_variants=max(1, len(lifecycle.versions(s, strat.id)))),
         strat,
         version,
         first_day=DEFAULT_START[strat.style],

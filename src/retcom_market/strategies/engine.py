@@ -34,6 +34,7 @@ IST = ZoneInfo("Asia/Kolkata")
 HOLDOUT_START = date(2024, 12, 1)  # strategies/PLAN.md "LOCKED HOLDOUT"
 QTY = 100  # equity backtests: fixed units (R-multiples are size-independent)
 MAX_NEW_PER_DAY = 5
+MAX_VIEWS = 120_000  # about 2 years of 230 stocks; bounds the memory of remembered indicators
 
 
 class Upto(Sequence[Bar]):
@@ -41,6 +42,7 @@ class Upto(Sequence[Bar]):
 
     def __init__(self, bars: Sequence[Bar], n: int) -> None:
         self._b, self._n = bars, max(0, min(n, len(bars)))
+        self.memo: dict[str, Any] = {}  # indicator values of this view (factors.memo)
 
     def __len__(self) -> int:
         return self._n
@@ -89,6 +91,7 @@ class Dataset:
     # members are offered to the strategy; uncovered days use every loaded stock (counted).
     membership: UniverseHistory | None = None
     _days: dict[str, list[date]] = field(default_factory=dict, repr=False)
+    _views: dict[tuple[str, date], Upto] = field(default_factory=dict, repr=False, init=False)
 
     def offered(self, d: date) -> list[str]:
         """Stocks a strategy may consider on ``d`` (open trades are managed regardless)."""
@@ -108,7 +111,12 @@ class Dataset:
 
     def upto(self, sym: str, d: date) -> Upto:
         """Daily bars with IST date ≤ ``d``."""
-        return Upto(self.series(sym), bisect.bisect_right(self.days_of(sym), d))
+        if (view := self._views.get((sym, d))) is None:
+            if len(self._views) >= MAX_VIEWS:
+                self._views.clear()
+            view = Upto(self.series(sym), bisect.bisect_right(self.days_of(sym), d))
+            self._views[sym, d] = view
+        return view
 
     def fundamentals_on(self, d: date) -> dict[str, Mapping[str, Any]]:
         """Latest row per symbol already filed on ``d`` (lag rule applied by the loader)."""
@@ -135,12 +143,13 @@ class TradeRecord:
     net: Decimal
     synthetic: bool = False
     reasons: tuple[str, ...] = ()
+    charges: Decimal = Decimal(0)  # brokerage, taxes and fees already taken out of ``net``
 
     def as_dict(self) -> dict[str, Any]:
         d = {k: v for k, v in self.__dict__.items()}
         for k in ("day", "entry_at", "exit_at"):
             d[k] = d[k].isoformat()
-        for k in ("entry", "exit", "r", "net"):
+        for k in ("entry", "exit", "r", "net", "charges"):
             d[k] = str(d[k])
         d["reasons"] = list(self.reasons)
         return d
@@ -348,4 +357,5 @@ def _fill(
         res.net_pnl,
         False,
         sig.reasons,
+        Decimal(0) if res.gross_pnl is None else res.gross_pnl - res.net_pnl,
     )

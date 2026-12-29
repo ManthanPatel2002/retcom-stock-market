@@ -7,6 +7,8 @@ After=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=%h/Documents/Retcom/stock-market
+# Manual mode (default): full research starts only from Start Researching in the app.
+ExecCondition=/bin/sh -c '[ "$(.venv/bin/python -m retcom_market.research mode)" = scheduled ]'
 ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.strategies scan --when intraday
 TimeoutStartSec=15min
 NoNewPrivileges=true

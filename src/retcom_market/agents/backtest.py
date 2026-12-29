@@ -26,6 +26,7 @@ from retcom_market.agents import gates, lifecycle
 from retcom_market.agents.catalog import meta
 from retcom_market.strategies import engine, evaluate
 from retcom_market.strategies.base import Strategy
+from retcom_market.strategies.extended import extended
 
 # Walk-forward shapes (train, test, purge days ≥ max holding) that fit the ~3-year develop window
 # of gates.toml. Long-term keeps the engine's shape: its purge (≥ 1 year holding) cannot fit until
@@ -52,6 +53,7 @@ class EngineRunner:
 
     data: engine.Dataset
     rules: Any
+    n_variants: int = 1  # versions of this strategy tried so far (deflates the Sharpe check)
 
     def report(
         self, strat: Strategy, start: date, end: date, params: Mapping[str, Decimal], final: bool
@@ -65,7 +67,8 @@ class EngineRunner:
             params,
             mode="final-validation" if final else "research",
         )
-        rep = evaluate.report(r.trades, strat.style)
+        rep = evaluate.report(r.trades, strat.style, n_variants=self.n_variants)
+        rep["extended"] = extended(r.trades, self.data.index.get("NIFTY", ()), start, end)
         rep["signals"], rep["expired"] = r.signals, r.expired
         rep["recent_trades"] = [t.as_dict() for t in r.trades[-100:]]
         return rep, len(r.trades)
@@ -201,4 +204,6 @@ def _brief(rep: Mapping[str, Any]) -> dict[str, Any]:
     g = rep.get("gates") or {}
     out["win_rate"], out["win_rate_ci95"] = g.get("win_rate"), g.get("win_rate_ci95")
     out["monte_carlo"] = g.get("monte_carlo")
+    out["deflated_sharpe"] = g.get("deflated_sharpe")
+    out["extended"] = rep.get("extended") or {}
     return out

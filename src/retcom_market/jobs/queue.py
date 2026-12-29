@@ -20,6 +20,10 @@ from retcom_market.jobs.config import JobsCfg
 J = adb.Job
 ACTIVE = ("queued", "running", "paused")
 DONE = ("done", "failed", "cancelled")
+# Same condition as the partial unique index ``uq_advisor_jobs_dedupe_active``. Literal on purpose:
+# with bound values PostgreSQL cannot match the index once the statement is prepared with a generic
+# plan (after about 10 inserts on one connection).
+ACTIVE_SQL = text("status IN ('queued', 'running', 'paused')")
 MAX_PAYLOAD_KEYS = 32
 CLAIM_LOCK = 0x52_4A_4F_42  # advisory lock key ("RJOB")
 
@@ -89,7 +93,7 @@ def enqueue(
                 requested_by=requested_by[:40],
                 created_at=now,
             )
-            .on_conflict_do_nothing(index_elements=["dedupe_key"], index_where=J.status.in_(ACTIVE))
+            .on_conflict_do_nothing(index_elements=["dedupe_key"], index_where=ACTIVE_SQL)
             .returning(J.id)
         )
         return s.scalar(stmt)

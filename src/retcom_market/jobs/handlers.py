@@ -5,6 +5,7 @@ is data, never code, and only these kinds exist."""
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import shutil
 import subprocess
@@ -12,7 +13,7 @@ import sys
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
@@ -175,17 +176,22 @@ def prune(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
     return queue.prune(ctx.engine, ctx.cfg, ctx.now())
 
 
-def backtest_argv(p: BacktestP, cfg: JobsCfg) -> list[str]:
-    """``nice`` + ``prlimit --as`` around ``python -m retcom_market.strategies backtest``.
-    No shell: every value is a separate, validated argv item."""
-    c = cfg.classes["backtest"]
+def bounded_argv(cfg: JobsCfg, klass: str, command: Sequence[str]) -> list[str]:
+    """``nice`` + ``prlimit --as`` around a command, with the class's limits. No shell."""
+    c = cfg.classes[klass]
     nice, prlimit = shutil.which("nice"), shutil.which("prlimit")
     if nice is None or prlimit is None:
-        raise RuntimeError("nice/prlimit not found: refusing to run an unbounded backtest")
+        raise RuntimeError("nice/prlimit not found: refusing to run an unbounded process")
     argv = [nice, "-n", str(c.nice)]
     if c.rlimit_as_mb is not None:
         argv += [prlimit, f"--as={c.rlimit_as_mb * 1024 * 1024}", "--"]
-    argv += [sys.executable, "-m", "retcom_market.strategies", "backtest", "--id", p.strategy_id]
+    return [*argv, *command]
+
+
+def backtest_argv(p: BacktestP, cfg: JobsCfg) -> list[str]:
+    """``python -m retcom_market.strategies backtest``: every value is a separate, validated
+    argv item."""
+    argv = [sys.executable, "-m", "retcom_market.strategies", "backtest", "--id", p.strategy_id]
     if p.walk_forward:
         argv += ["--walk-forward", "--resume"]  # a retried job continues from its last window
     if p.start:
@@ -196,25 +202,26 @@ def backtest_argv(p: BacktestP, cfg: JobsCfg) -> list[str]:
         argv += ["--param", kv]
     if not p.save:
         argv.append("--no-save")
-    return argv
+    return bounded_argv(cfg, "backtest", argv)
 
 
 SECRETISH = re.compile(r"(?i)(postgres(ql)?(\+\w+)?://\S+|redis://\S+|api[_-]?key\S*|token\S*)")
 
 
-def backtest(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
-    from retcom_market.strategies.templates import REGISTRY
+# Polars starts threads per CPU core, and each one reserves address space: on a 12-core machine
+# that alone hits the ``prlimit --as`` cap and the process aborts before it reads a price.
+CHILD_ENV = {"POLARS_MAX_THREADS": "2", "POLARS_ASYNC_THREAD_COUNT": "2", "MALLOC_ARENA_MAX": "2"}
 
-    p = BacktestP.model_validate(raw)
-    if p.strategy_id not in REGISTRY:
-        raise ValueError(f"unknown strategy {p.strategy_id}")
-    argv = backtest_argv(p, ctx.cfg)
-    timeout = ctx.cfg.classes["backtest"].timeout_s
+
+def run_bounded(ctx: Ctx, argv: Sequence[str], timeout: int, note: str) -> list[str]:
+    """Run a process to the end and return its last output lines (redacted). Stops it on a cancel
+    request or after ``timeout`` seconds."""
     tail: deque[str] = deque(maxlen=OUTPUT_TAIL)
     t0 = time.monotonic()
     proc = subprocess.Popen(  # noqa: S603 - fixed argv, validated values, no shell
-        argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
-    )
+        list(argv), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+        env={**os.environ, **CHILD_ENV},
+    )  # fmt: skip
 
     def read() -> None:
         if proc.stdout is not None:
@@ -227,8 +234,8 @@ def backtest(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
         while (rc := proc.poll()) is None:
             elapsed = time.monotonic() - t0
             if elapsed > timeout:
-                raise TimeoutError(f"backtest over {timeout}s")
-            ctx.check(min(95, int(elapsed / timeout * 100)), "backtest running")
+                raise TimeoutError(f"{note}: over {timeout}s")
+            ctx.check(min(95, int(elapsed / timeout * 100)), note)
             time.sleep(POLL_S)
     finally:
         if proc.poll() is None:
@@ -240,14 +247,56 @@ def backtest(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
                 proc.wait()
         reader.join(timeout=5)
     if rc != 0:
-        raise RuntimeError(f"backtest exited {rc}: {tail[-1] if tail else ''}"[:200])
-    return {"strategy_id": p.strategy_id, "exit_code": rc, "output_tail": list(tail),
+        raise RuntimeError(f"process exited {rc}: {tail[-1] if tail else ''}"[:200])
+    return list(tail)
+
+
+def backtest(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    from retcom_market.strategies.templates import REGISTRY
+
+    p = BacktestP.model_validate(raw)
+    if p.strategy_id not in REGISTRY:
+        raise ValueError(f"unknown strategy {p.strategy_id}")
+    t0 = time.monotonic()
+    timeout = ctx.cfg.classes["backtest"].timeout_s
+    tail = run_bounded(ctx, backtest_argv(p, ctx.cfg), timeout, "backtest running")
+    return {"strategy_id": p.strategy_id, "exit_code": 0, "output_tail": tail,
             "seconds": round(time.monotonic() - t0, 1)}  # fmt: skip
+
+
+def research(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    from retcom_market.research.stages import run_stage
+
+    return run_stage(ctx, raw)
+
+
+def paper_update(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    """Stops, targets and expiries of open paper trades, on real bars."""
+    from retcom_market.advisor.cli import update_paper
+
+    EmptyP.model_validate(raw)
+    with Session(ctx.engine) as s, s.begin():
+        changes = update_paper(s)
+    return {"changes": len(changes), "no_price_data": sum("note" in c for c in changes)}
+
+
+def paper_guard(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
+    """Safety rules on paper results: Gate 6 scores, drift suspension, drawdown pauses."""
+    from retcom_market.advisor.risk import load_risk_config
+    from retcom_market.agents import review, service
+
+    EmptyP.model_validate(raw)
+    now = ctx.now()
+    with Session(ctx.engine) as s, s.begin():
+        rv = review.review(s, now, apply=True)
+        paused = service.drawdown_guard(s, load_risk_config(), now)
+    return {"actions": [x for x in rv["items"] if x.get("action")], "paused_agents": paused}
 
 
 Kind = Literal[
     "scan_eod", "universe", "opp_monitor", "coverage_refresh", "provider_health", "prune",
-    "backtest", "calibration",
+    "backtest", "calibration", "research_stage", "research_agent", "research_backtest",
+    "paper_update", "paper_guard",
 ]  # fmt: skip
 HANDLERS: dict[str, Callable[[Ctx, dict[str, Any]], dict[str, Any]]] = {
     "scan_eod": scan_eod,
@@ -258,6 +307,11 @@ HANDLERS: dict[str, Callable[[Ctx, dict[str, Any]], dict[str, Any]]] = {
     "prune": prune,
     "backtest": backtest,
     "calibration": calibration,
+    "research_stage": research,
+    "research_agent": research,
+    "research_backtest": research,
+    "paper_update": paper_update,
+    "paper_guard": paper_guard,
 }
 
 
@@ -266,6 +320,8 @@ def validate_payload(kind: str, raw: dict[str, Any]) -> None:
     models: dict[str, type[_P]] = {
         "scan_eod": ScanP, "universe": DayP, "backtest": BacktestP, "calibration": CalibrationP,
     }  # fmt: skip
+    if kind.startswith("research_"):
+        raise ValueError("research jobs are queued only by a research session")
     models.get(kind, EmptyP).model_validate(raw)
 
 

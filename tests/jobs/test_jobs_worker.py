@@ -3,6 +3,7 @@ drain, schedule ticks, worker row. Plus the backtest argv (no shell, bounded).""
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -211,3 +212,82 @@ def test_provider_health_summary_counts_ok_and_failed(
         "ok": 1,
         "failed": {"yahoo": "timeout"},
     }
+
+
+def test_the_last_slot_is_kept_for_watching_positions(clean: Engine, tmp_path: Path) -> None:
+    gate = threading.Event()
+
+    def slow(ctx: Ctx, p: dict[str, Any]) -> dict[str, Any]:
+        gate.wait(10)
+        return {}
+
+    slots, other = CFG.worker.slots, "coverage_refresh"
+    many = {k: c.model_copy(update={"concurrency": slots}) for k, c in CFG.classes.items()}
+    wide = CFG.model_copy(update={"classes": many})
+    w = make(clean, tmp_path, {other: slow, "paper_update": slow})
+    w.cfg = wide
+    for i in range(slots + 1):
+        queue.enqueue(clean, wide, other, now=T0, requested_by="t", dedupe_key=f"k{i}")
+    try:
+        w.step()
+        assert len(w.running) == slots - 1  # other work never fills the worker
+        jid = queue.enqueue(clean, wide, "paper_update", now=T0, requested_by="t")
+        assert w.step() == [jid]
+    finally:
+        gate.set()
+        wait_idle(w)
+
+
+def test_paper_jobs_call_the_existing_engine(
+    clean: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from retcom_market.advisor import cli
+    from retcom_market.agents import review, service
+    from retcom_market.jobs.handlers import HANDLERS
+
+    calls: list[object] = []
+    monkeypatch.setattr(cli, "update_paper", lambda s: [{"id": "a"}, {"id": "b", "note": "none"}])
+    monkeypatch.setattr(review, "review", lambda s, now, apply: calls.append(apply) or {
+        "items": [{"strategy": "x", "action": "suspended"}, {"strategy": "y"}]})  # fmt: skip
+    monkeypatch.setattr(service, "drawdown_guard", lambda s, cfg, now: ["news-trader"])
+    ids = [queue.enqueue(clean, CFG, k, now=T0, requested_by="t")
+           for k in ("paper_update", "paper_guard")]  # fmt: skip
+    w = make(clean, tmp_path, {k: HANDLERS[k] for k in ("paper_update", "paper_guard")})
+    for _ in ids:
+        w.step()
+        wait_idle(w)
+    up, guard = (job(clean, i) for i in ids if i is not None)
+    assert up.result == {"changes": 2, "no_price_data": 1}
+    assert calls == [True] and guard.result["paused_agents"] == ["news-trader"]
+    assert guard.result["actions"] == [{"strategy": "x", "action": "suspended"}]
+
+
+def test_a_paper_update_that_fails_changes_nothing(
+    clean: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from retcom_market.advisor import cli
+    from retcom_market.jobs.handlers import HANDLERS
+
+    def broken(s: Session) -> list[dict[str, str]]:
+        s.add(adb.JobWorker(name="half-done", state="running", started_at=T0, heartbeat_at=T0))
+        s.flush()
+        raise RuntimeError("bars missing")
+
+    monkeypatch.setattr(cli, "update_paper", broken)
+    jid = queue.enqueue(clean, CFG, "paper_update", now=T0, requested_by="t")
+    w = make(clean, tmp_path, {"paper_update": HANDLERS["paper_update"]})
+    w.step()
+    wait_idle(w)
+    assert job(clean, jid).status == "queued"  # type: ignore[arg-type]  # tried again later
+    with Session(clean) as s:
+        assert s.get(adb.JobWorker, "half-done") is None
+
+
+def test_a_bounded_process_can_load_polars(clean: Engine) -> None:
+    """The real limits and the real library: an abort here means every backtest would abort."""
+    from retcom_market.jobs.handlers import bounded_argv, run_bounded
+
+    code = "import polars as pl; print(pl.DataFrame({'a': [1, 2]}).lazy().sum().collect().item())"
+    ctx = Ctx(clean, MdSettings(), CFG, lambda: T0, lambda _p, _n: False)
+    out = run_bounded(ctx, bounded_argv(CFG, "backtest", [sys.executable, "-c", code]), 50, "x")
+    assert out == ["3"]
