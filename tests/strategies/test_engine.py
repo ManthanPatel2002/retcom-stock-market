@@ -192,3 +192,25 @@ def test_planned_risk_debit_spread_is_capped_by_width() -> None:
     assert D(0) < v < D(100)
     risk = synth.planned_risk(legs, D(20000), D(15000), 5 / 365, 0.13, 20000, 50, v)
     assert risk == pytest.approx(v, abs=D("0.5"))  # max loss of a debit spread = the debit
+
+
+def test_ideas_stay_valid_over_a_weekend_as_in_live_trading() -> None:
+    fri = date(2024, 3, 8)
+    close = lambda d: datetime.combine(d, time(15, 30), IST).astimezone(UTC)  # noqa: E731
+    assert engine.valid_until(fri, 1) == close(date(2024, 3, 11))  # Monday, not Saturday
+    assert engine.valid_until(fri, 3) == close(date(2024, 3, 13))
+    assert engine.valid_until(date(2024, 3, 6), 1) == close(date(2024, 3, 7))
+    assert engine.valid_until(fri, 0) == engine.valid_until(fri, 1)
+
+
+def test_a_friday_idea_fills_on_monday() -> None:
+    class Friday(Toy):
+        def signals(self, ctx: Context, p: Params) -> list[Signal]:
+            return super().signals(ctx, p) if ctx.day.weekday() == 4 else []
+
+    d = data_up()
+    r = engine.run(Friday(), d, load_rules(), date(2023, 1, 2), date(2023, 12, 29))
+    assert r.trades and all(t.day.weekday() == 4 for t in r.trades)
+    assert all(
+        engine.ist_day(Bar(t.entry_at, *[Decimal(1)] * 4, 0)).weekday() == 0 for t in r.trades
+    )

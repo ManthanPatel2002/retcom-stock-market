@@ -41,7 +41,7 @@ from retcom_market.md.patient import BrokerBusy, patient
 from retcom_market.strategies import factors as fx
 from retcom_market.strategies import synth
 from retcom_market.strategies.base import Context, Signal, Strategy, check_params
-from retcom_market.strategies.engine import IST, Dataset
+from retcom_market.strategies.engine import IST, Dataset, valid_until
 
 log = logging.getLogger(__name__)
 D = Decimal
@@ -228,12 +228,7 @@ def _valid_until(strat: Strategy, sig: Signal, as_of: datetime) -> datetime:
     d = as_of.astimezone(IST).date()
     if strat.timeframe == "1m":
         return datetime.combine(d, time(15, 0), IST).astimezone(UTC)
-    days, cur = max(sig.valid_days, 1), d
-    while days:
-        cur += timedelta(days=1)
-        if cur.weekday() < 5:
-            days -= 1
-    return datetime.combine(cur, time(15, 30), IST).astimezone(UTC)
+    return valid_until(d, sig.valid_days)
 
 
 @dataclass(frozen=True)

@@ -30,7 +30,7 @@ from typing import Any
 from retcom_market.advisor.indicators import Bar
 from retcom_market.strategies import engine
 
-VERSION = 2
+VERSION = 3
 SAMPLE_STRIDE = 50  # closes sampled per series for the fingerprint (plus first/last/count)
 _TRADE_FIELDS = tuple(f.name for f in dataclasses.fields(engine.TradeRecord))
 

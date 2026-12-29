@@ -232,6 +232,16 @@ def _paper(
     )
 
 
+def valid_until(d: date, valid_days: int) -> datetime:
+    """Close of the last weekday on which a daily idea may still fill. Live paper trades use this
+    too. (Until 2026-12-29 backtests counted calendar days, so Friday's ideas died on Sunday.)"""
+    left = max(valid_days, 1)
+    while left:
+        d += timedelta(days=1)
+        left -= d.weekday() < 5
+    return datetime.combine(d, time(15, 30), IST).astimezone(UTC)
+
+
 def _avg_exit(res: PaperResult) -> Decimal:
     return res.exit_value / res.qty_closed if res.qty_closed else Decimal(0)
 
@@ -328,7 +338,7 @@ def _fill(
         series = data.series(sig.symbol)
         i = bisect.bisect_right(data.days_of(sig.symbol), d)
         path = list(series[i : i + sig.holding_days_max + sig.valid_days + 2])
-        valid = decide + timedelta(days=sig.valid_days)
+        valid = valid_until(d, sig.valid_days)
     if not path:
         return None
     pi = _paper(sig, path[0].ts, valid, intraday, ex)
