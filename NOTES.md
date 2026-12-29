@@ -12,7 +12,13 @@
   intraday, options and most stocks (`advisor/paperbars.py`), options now close on expiry day.
   Live since 2026-12-29: 10 candidates v1 on paper (user-approved, unproven). Wide check, out-of-sample: tech_trend_hold +0.48R/48,
   tech_52wk_breakout +0.24R/60 (in-sample negative), tech_pullback -0.03R/249 (does not hold up).
-  Next: NSE F&O bhavcopy import (needs the user's OK to download).
+- 2026-12-29 option history (docs/data/OPTION-HISTORY.md): `md options fetch|check|import-nse`; 321 of 329 files passed (101 M rows,
+  2021-05 to 2026-06, unofficial, personal use). `strategies/realopt.py` + `strategy backtest --universe real_options`: second test on
+  real premiums, never a gate. NSE files only by hand (NSE terms; knowledge/news/sources-india.md 3a).
+- 2026-12-29 backtest fix: `engine.valid_until` counts weekdays like live paper trading. Before, Friday's ideas expired on Sunday
+  (options_weekly lost 154 of 167 signals). All daily versions retested; results from before this date are not comparable.
+  Out-of-sample now: tech_trend_hold +0.62R/52, tech_pullback v2 +0.25R/231, options_weekly on real prices -0.11R/93 then +0.16R/62.
+  Next: try `import-nse` on one real NSE file; walk-forward (PBO) for the retested versions.
 - 2026-12-18 market-intelligence: merged (PR #7) and deployed. Live DB at SM 0013 / BE 0012 (0007 moved options_weekly, longterm_ft, intraday_news v1 to paper; backup ~/retcom-backups/pre_mi_2026-12-18.dump). retcom-worker enabled. Follow-up fix/mi-live-followups: coverage refresh merges a symbol's security rows (42 symbols have two tokens), provider_health summary counts ok/failed. Live gap: full-market daily bars end 2026-12-09 (only 224 symbols after), so the universe marks most symbols stale. Gateway: gateway/, scanner/ (bin/scanner), jobs/ (bin/jobs), advisor/calibration.py. Then SM #9: longterm_ft forming stage, walk-forward checkpoints (backtest --resume). Intraday scanner not built: local 1m bars are thin/stale and a second SmartAPI login kicks the feed. Details: workspace docs/implementation/FINAL_REPORT.md.
 - 2026-12-04: Quote model + Yahoo provider (NSE/BSE), 18 tests.
 - 2026-12-04: Knowledge base `knowledge/` complete (58 topic files + README index + PLAN.md):

@@ -1,6 +1,7 @@
 # Free Sources for the Three Remaining Gaps (2016–2026)
 
 Status: research + one small read-only SmartAPI probe, 2026-12-09. No code, schema or backfill changes.
+**Update 2026-12-29:** a free 1-minute history of expired index options from May 2021 is loaded: [OPTION-HISTORY.md](OPTION-HISTORY.md).
 Follows [FYERS-COMPATIBILITY.md](FYERS-COMPATIBILITY.md) §5 (coverage gaps).
 
 Knowledge used: `23-financial-data/data-engineering.md` §6 (**[Fact]** viewing data publicly does not grant bulk-download
