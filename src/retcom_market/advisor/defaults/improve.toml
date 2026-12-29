@@ -1,0 +1,12 @@
+# Weekly improvement step (agents/improve.py). No AI is used. [Strategy] values.
+# It only proposes: a new version is a "candidate" until you start its paper trial.
+
+timeframes = ["1d"]        # 1-minute strategies: a backtest takes hours, run those by hand
+max_strategies = 2         # strategies that get new versions in one week
+variants = 2               # new versions per strategy
+max_versions = 25          # stop inventing versions of one strategy after this many
+wide_tests = 2             # tests on the wide stock list queued per week
+paper_min_trades = 10      # paper results are read for "losing on paper" only from here
+min_better_trades = 30     # paper trades each version needs before one is called better
+min_oos_trades = 30        # backtest trades a new version needs before a paper trial is suggested
+min_oos_trades_long_term = 15

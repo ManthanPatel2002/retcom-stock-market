@@ -7,15 +7,17 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 from retcom_market.md.ws import Tick
 from retcom_market.sim.pricing import implied_vol, to_dec
+from retcom_market.sim.rules import IST
 from retcom_market.sim.types import Instrument, Kind
 
 RISK_FREE = 0.065
+MAX_SPOT_AGE = timedelta(seconds=120)  # index ticks are constant: older = the feed is down
 
 
 def nearest_expiries(
@@ -52,6 +54,12 @@ def chain_window(
     return sorted((i for i in opts if i.strike in chosen), key=lambda i: (i.strike, i.kind.value))
 
 
+def feed_live(spot: Tick | None, now: datetime) -> bool:
+    """False when the underlying's last tick is old: a chain saved then would be stale prices
+    under a new time."""
+    return spot is not None and spot.ltp > 0 and now - spot.exch_ts <= MAX_SPOT_AGE
+
+
 def snapshot_rows(
     now: datetime,
     options: Iterable[Instrument],
@@ -63,6 +71,8 @@ def snapshot_rows(
     for o in options:
         t = ticks.get(o.token)
         if t is None or o.strike is None or o.expiry is None or t.ltp <= 0:
+            continue
+        if t.exch_ts.astimezone(IST).date() != today:  # not quoted yet today
             continue
         iv = None
         if spot is not None and spot > 0:

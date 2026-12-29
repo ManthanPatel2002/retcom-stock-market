@@ -13,8 +13,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+# --record: option chains (ATM +/- 15 strikes, two nearest expiries) saved once a minute to
+# md.chain_snapshots. This history cannot be bought back later for free.
 WorkingDirectory=%h/Documents/Retcom/stock-market
-ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.md serve --holdings
+ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.md serve --holdings --record NIFTY,BANKNIFTY
 Restart=always
 RestartSec=30
 NoNewPrivileges=true

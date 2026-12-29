@@ -57,7 +57,7 @@ def test_utc_input_is_converted_and_naive_time_is_refused() -> None:
 
 
 def test_a_year_without_a_checked_holiday_list_is_labelled() -> None:
-    assert ph.current(datetime(2027, 1, 15, 5, 0, tzinfo=UTC)).calendar_note
+    assert ph.current(datetime(2028, 1, 15, 5, 0, tzinfo=UTC)).calendar_note
 
 
 def test_intraday_window() -> None:

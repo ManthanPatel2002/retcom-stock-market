@@ -10,6 +10,8 @@ After=network-online.target
 Type=oneshot
 WorkingDirectory=%h/Documents/Retcom/stock-market
 ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.md bulk --interval ONE_DAY --since 2000-01-01 --stop-at 08:00
+# Shares that split: download their full history again on the new price scale (md/adjust.py).
+ExecStart=-%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.md repair --stop-at 08:00
 ExecStart=%h/Documents/Retcom/stock-market/.venv/bin/python -m retcom_market.md bulk --interval ONE_MINUTE --since 2015-01-01 --stop-at 08:00
 TimeoutStartSec=13h
 Nice=10

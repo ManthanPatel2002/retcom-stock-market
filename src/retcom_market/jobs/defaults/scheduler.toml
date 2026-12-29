@@ -48,6 +48,46 @@ kind = "paper_guard"
 days = "trading"
 at = "21:25"
 
+# Daily paper testing: every strategy on paper scans the real market. Rules only, no AI, no
+# broker orders. 09:46: the opening-range strategies decide at 09:30 and 09:45.
+[[job]]
+name = "paper_scan_morning"
+kind = "paper_scan"
+days = "trading"
+at = "09:46"
+payload = { when = "intraday" }
+
+# After the evening download. A scan that already ran is skipped, so the later slots only help
+# when the download was slow or the laptop was asleep.
+[[job]]
+name = "paper_scan_evening"
+kind = "paper_scan"
+days = "trading"
+at = "21:20"
+payload = { when = "daily" }
+
+[[job]]
+name = "paper_scan_late"
+kind = "paper_scan"
+days = "trading"
+at = "22:20"
+payload = { when = "daily" }
+
+[[job]]
+name = "paper_scan_last"
+kind = "paper_scan"
+days = "trading"
+at = "23:40"
+payload = { when = "daily" }
+
+# Weekly improvement: a few new versions of weak strategies, backtested the same night. You decide
+# on the Scoreboard page which of them gets a paper trial.
+[[job]]
+name = "improve_week"
+kind = "improve_week"
+days = ["sat"]
+at = "20:00"
+
 [[job]]
 name = "scan_eod"
 kind = "scan_eod"

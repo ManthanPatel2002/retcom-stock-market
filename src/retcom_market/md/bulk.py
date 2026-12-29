@@ -150,6 +150,13 @@ class ParquetSink:
         self.root, self.interval, self.registry, self.now = root, interval, registry, now
         self.dropped_unfinished = 0  # bars still forming at write time: never stored
 
+    def _check_scale(self, token: str, exchange: str, old: pl.DataFrame, new: pl.DataFrame) -> None:
+        """A split or bonus: queue a full download (md/adjust.py), or the file keeps two scales."""
+        from retcom_market.md import adjust
+
+        if (f := adjust.rescaled(old, new)) is not None:
+            adjust.flag_daily(self.root, exchange, token, f"broker rescaled prices by {f:.4f}")
+
     def __call__(self, token: str, exchange: str, candles: Sequence[Any]) -> None:
         by_year: dict[int, list[Any]] = defaultdict(list)
         at = self.now()
@@ -179,6 +186,8 @@ class ParquetSink:
             if old is not None:
                 if old.equals(merged):
                     continue  # nothing new: keep the file (and its hash) as it is
+                if self.interval == "ONE_DAY":
+                    self._check_scale(token, exchange, old, new)
                 if self.registry is not None:
                     self.registry.record_rewrite(
                         p, old, merged, writer=f"md.bulk:{self.interval}", now=datetime.now(UTC)

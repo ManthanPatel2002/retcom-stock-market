@@ -493,15 +493,21 @@ async def intraday_inputs(
     today: date,
     decide: datetime,
     want_minutes: Any,
+    cache: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Decimal], dict[str, list[Bar]]]:
     """Opening prices for ``names`` (FULL quotes, 50 per call) and today's 1m bars (up to
-    ``decide``) for the names ``want_minutes(opens)`` picks."""
+    ``decide``) for the names ``want_minutes(opens)`` picks. ``cache``: prices already fetched in
+    this scan; the broker throttles in market hours, so no symbol is asked for twice."""
+    cache = {} if cache is None else cache
+    opens: dict[str, Decimal] = cache.setdefault("opens", {})
+    raw: dict[str, list[Bar]] = cache.setdefault("minutes", {})
+    upto: datetime = max(decide, datetime.now(UTC).replace(second=0, microsecond=0))
+    names = [n for n in names if n not in opens]
     jobs = {j.name: j for j in bulk.universe(engine)}
     by_ex: dict[str, list[tuple[str, str]]] = {}
     for n in names:
         if n in jobs:
             by_ex.setdefault(jobs[n].exchange, []).append((n, jobs[n].token))
-    opens: dict[str, Decimal] = {}
     for ex, pairs in by_ex.items():
         for i in range(0, len(pairs), QUOTE_BATCH):
             chunk = pairs[i : i + QUOTE_BATCH]
@@ -516,10 +522,10 @@ async def intraday_inputs(
         j = jobs.get(n)
         if j is None:
             continue
-        cs = await client.candles(j.exchange, j.token, "ONE_MINUTE", start, decide)
-        minutes[n] = [
-            Bar(c.ts, c.open, c.high, c.low, c.close, int(c.volume)) for c in cs if c.ts < decide
-        ]
+        if n not in raw:
+            cs = await client.candles(j.exchange, j.token, "ONE_MINUTE", start, upto)
+            raw[n] = [Bar(c.ts, c.open, c.high, c.low, c.close, int(c.volume)) for c in cs]
+        minutes[n] = [b for b in raw[n] if b.ts < decide]
     return opens, minutes
 
 

@@ -155,6 +155,41 @@ def deadline_epoch(stop_at: str, now: datetime) -> float:
     return stop.timestamp()
 
 
+async def cmd_repair(s: MdSettings, a: argparse.Namespace) -> int:
+    """Full download for shares whose stored history mixes prices from before and after a split."""
+    import json
+
+    from retcom_market.md import adjust, bulk
+    from retcom_market.md.registry import Registry
+
+    root, now = s.data_dir() / "hist", datetime.now(UTC)
+    jobs = bulk.universe(_engine(s))
+    if a.check:
+        led = adjust.find(root, jobs, now, a.scan_minutes)
+        print(led.model_dump_json(indent=1))
+        return 0
+    redis = _redis(s)
+    c = _client(s, redis)
+    reg = Registry(root)
+    try:
+        await c.login()
+        r = await adjust.repair(
+            jobs,
+            c.candles,
+            root,
+            bulk.ParquetSink(root, "ONE_DAY", registry=reg),
+            bulk.ParquetSink(root, "ONE_MINUTE", registry=reg),
+            now,
+            scan_minutes=a.scan_minutes,
+            deadline=deadline_epoch(a.stop_at, now) if a.stop_at else None,
+        )
+    finally:
+        await c.close()
+        await redis.aclose()
+    print(json.dumps(r.as_dict()))
+    return 0
+
+
 async def cmd_bulk(s: MdSettings, a: argparse.Namespace) -> int:
     """Resumable bulk history -> Parquet for the whole research universe (indices + F&O stocks)."""
     from retcom_market.md import bulk
@@ -358,6 +393,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="re-download this many days before the resume point (default: 5 daily, 0 minute); "
         "replaced bars are kept and logged by the dataset registry",
     )
+    rp = sub.add_parser("repair", help="re-download shares whose stored prices mix two scales")
+    rp.add_argument("--stop-at", default="", help="IST HH:MM: start no new symbol after this")
+    rp.add_argument("--scan-minutes", action="store_true", help="also check every 1-minute file")
+    rp.add_argument("--check", action="store_true", help="only list what needs a repair")
     sv = sub.add_parser("serve")
     sv.add_argument("--record", default="", help="underlyings for the F&O recorder")
     sv.add_argument("--holdings", action="store_true", help="poll read-only demat holdings")
@@ -415,6 +454,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if a.refetch_days is not None and not 0 <= a.refetch_days <= 400:
             p.error("--refetch-days must be 0..400")
         return asyncio.run(cmd_bulk(s, a))
+    if a.cmd == "repair":
+        if a.stop_at and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", a.stop_at):
+            p.error("--stop-at must be HH:MM")
+        return asyncio.run(cmd_repair(s, a))
     if a.cmd == "serve":
         return asyncio.run(cmd_serve(s, a))
     return asyncio.run(cmd_replay(s, a))

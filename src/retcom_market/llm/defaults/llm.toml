@@ -4,48 +4,51 @@
 
 [openrouter]
 base_url = "https://openrouter.ai/api/v1"
-timeout_s = 120
+timeout_s = 240
 catalog_ttl_s = 21600       # re-read the public model list every 6 hours
 free_only = true            # never call a model whose listed price is above zero
 data_collection = "allow"   # free providers may store prompts: only public market data is sent
+reasoning_effort = "low"    # free models "think" first; that text counts against max_tokens
 
 [limits]
 # Free tier (docs checked 2026-12-28): 20 requests/min, 50/day (1000/day after buying 10 credits).
 session_requests = 15       # HTTP requests per research session, retries included
+summary_reserve = 4         # of those, kept for the reviewer and the advisor, which run last
 daily_requests = 45         # per UTC day, all sessions
 prompt_chars = 40000        # larger prompts are refused, never cut silently
 rate_limit_wait_s = 65      # longest wait for a per-minute limit to reset
 unhealthy_after = 3         # consecutive failures that put a model aside ...
 unhealthy_minutes = 30      # ... for this long
 
-# Each role: models in order (primary, secondary, last resort). OpenRouter tries the next one in
-# the same request when a model is down or rate-limited.
+# Each role: models in order. OpenRouter tries the next one in the same request when a model is down
+# or rate-limited. No "openrouter/free": it picked a 1.7B model that could not do the job (seen live
+# 2026-12-29). max_tokens includes the model's hidden reasoning: 4000 cut 11 of 12 answers short.
 [roles.news]
-models = ["z-ai/glm-5.3:free", "prime-intellect/intellect-4:free", "openrouter/free"]
-max_tokens = 4000
+models = ["nvidia/nemotron-3.5-super-vl:free", "prime-intellect/intellect-4:free", "z-ai/glm-5.3:free"]
+max_tokens = 12000
 
 [roles.fundamental]
-models = ["prime-intellect/intellect-4:free", "z-ai/glm-5.3:free", "openrouter/free"]
-max_tokens = 4000
+models = ["prime-intellect/intellect-4:free", "nvidia/nemotron-3.5-super-vl:free", "z-ai/glm-5.3:free"]
+max_tokens = 12000
 
 [roles.technical]
-models = ["z-ai/glm-5.3:free", "particle-ai/particle-1:free", "openrouter/free"]
-max_tokens = 4000
+models = ["particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free", "z-ai/glm-5.3:free"]
+max_tokens = 12000
 
 [roles.fundtech]
-models = ["prime-intellect/intellect-4:free", "particle-ai/particle-1:free", "openrouter/free"]
-max_tokens = 4000
+models = ["prime-intellect/intellect-4:free", "particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free"]
+max_tokens = 12000
 
 [roles.options]
-models = ["z-ai/glm-5.3:free", "prime-intellect/intellect-4:free", "openrouter/free"]
-max_tokens = 4000
+models = ["nvidia/nemotron-3.5-super-vl:free", "particle-ai/particle-1:free", "prime-intellect/intellect-4:free"]
+max_tokens = 12000
 
 # Reads finished backtests and paper results; explains, never decides.
 [roles.reviewer]
-models = ["prime-intellect/intellect-4:free", "z-ai/glm-5.3:free", "openrouter/free"]
-max_tokens = 3000
+models = ["prime-intellect/intellect-4:free", "particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free"]
+max_tokens = 12000
 
 # The Financial Advisor's written summary of the session.
 [roles.advisor]
-models = ["z-ai/glm-5.3:free", "prime-intellect/intellect-4:free", "openrouter/free"]
-max_tokens = 3000
+models = ["particle-ai/particle-1:free", "prime-intellect/intellect-4:free", "nvidia/nemotron-3.5-super-vl:free"]
+max_tokens = 12000

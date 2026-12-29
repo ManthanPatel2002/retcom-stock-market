@@ -215,7 +215,7 @@ class OpenRouter:
     ) -> Reply:
         if self._key is None or not self.configured:
             raise LlmError("not_configured")
-        body = {
+        body: dict[str, Any] = {
             "models": list(models),
             "messages": [
                 {"role": "system", "content": system},
@@ -233,6 +233,8 @@ class OpenRouter:
                 "data_collection": self._cfg.data_collection,
             },
         }
+        if self._cfg.reasoning_effort is not None:
+            body["reasoning"] = {"effort": self._cfg.reasoning_effort}
         with self._client() as c:
             req = c.build_request(
                 "POST",

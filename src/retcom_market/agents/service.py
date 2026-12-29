@@ -18,7 +18,7 @@ import math
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Protocol
 
@@ -74,6 +74,19 @@ def _bullish(sig: Signal) -> bool:
     return sig.side == "buy" and not all(k == "PE" for _, k, _, _ in sig.legs)
 
 
+def run_day(s: Session, run_id: str) -> date:
+    run = s.get(db.Run, run_id)
+    return (run.started_at if run is not None else db.now_utc()).date()
+
+
+def _turns(vs: list[lifecycle.Version], day: date) -> list[lifecycle.Version]:
+    """The risk engine allows one open trade per symbol and agent, so the version scanned first
+    gets a shared idea. Two paper versions take turns by day, so neither is starved of trades."""
+    approved = [v for v in vs if v.status == "approved"]
+    paper = [v for v in vs if v.status != "approved"]
+    return approved + (paper if day.toordinal() % 2 else paper[::-1])
+
+
 def scan(
     s: Session,
     source: SignalSource,
@@ -101,7 +114,7 @@ def scan(
     for strat in strategies_of(agent, horizon):
         lifecycle.ensure_versions(s, strat, adopted(strat) if adopted else None)
         m = meta(strat)
-        for v in lifecycle.trading_versions(s, strat):
+        for v in _turns(lifecycle.trading_versions(s, strat), run_day(s, run_id)):
             info: dict[str, Any] = {
                 "strategy_id": strat.id,
                 "version": v.version,

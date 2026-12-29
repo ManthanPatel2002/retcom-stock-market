@@ -34,6 +34,7 @@ from retcom_market.llm.openrouter import (
 
 log = logging.getLogger("retcom.llm")
 BUDGET_LOCK = 0x4C_4C_4D_42  # advisory lock key ("LLMB")
+SUMMARY_ROLES: tuple[Role, ...] = ("reviewer", "advisor")  # run last: requests are kept for them
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 
 
@@ -150,7 +151,8 @@ class ModelRouter:
                     s.scalar(select(func.count()).select_from(c).where(c.session_id == session_id))
                     or 0
                 )
-            if today >= lim.daily_requests or mine >= lim.session_requests:
+            cap = lim.session_requests - (0 if role in SUMMARY_ROLES else lim.summary_reserve)
+            if today >= lim.daily_requests or mine >= cap:
                 raise LlmError("budget")
             row = c(created_at=now, session_id=session_id, role=role, requested=models,
                     prompt_sha256=sha)  # fmt: skip

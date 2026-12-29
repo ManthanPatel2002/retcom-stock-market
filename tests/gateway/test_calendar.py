@@ -17,11 +17,11 @@ def test_the_two_shipped_holiday_lists_agree() -> None:
 
 def test_unverified_years_are_labelled() -> None:
     st = calendar_status(load_rules(), default_rules())
-    # EQ_VERIFIED_YEARS is empty until the official circular is checked
     assert st.label(date(2026, 12, 18)) == (
         None if 2026 in st.verified_years else CALENDAR_UNVERIFIED
     )
-    assert st.label(date(2027, 1, 4)) == CALENDAR_UNVERIFIED  # 2027 list not published yet
+    assert st.label(date(2027, 1, 4)) is None  # checked against NSE/CMTR/78111
+    assert st.label(date(2028, 1, 4)) == CALENDAR_UNVERIFIED  # 2028 list not published yet
 
 
 def test_drift_between_copies_is_reported() -> None:

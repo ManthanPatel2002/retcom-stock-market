@@ -35,6 +35,15 @@ concurrency = 3
 max_load_per_cpu = 4.0
 min_mem_mb = 150
 
+# The daily paper scans (rules only, no AI): the morning one must start on time.
+[classes.paper]
+priority = 12
+concurrency = 1
+max_load_per_cpu = 4.0
+min_mem_mb = 500
+nice = 5
+timeout_s = 1800
+
 [classes.scan]
 priority = 20
 concurrency = 1
@@ -80,6 +89,9 @@ backtest = "backtest"
 prune = "maintenance"
 paper_update = "monitor"
 paper_guard = "monitor"
+paper_scan = "paper"
+improve_week = "maintenance"
+version_test = "backtest"
 research_stage = "research"
 research_agent = "research_llm"
 research_backtest = "backtest"

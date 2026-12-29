@@ -28,10 +28,12 @@ class ProviderCfg(_Strict):
     catalog_ttl_s: Annotated[int, Field(ge=60, le=604800)]
     free_only: bool = True
     data_collection: Literal["allow", "deny"] = "allow"
+    reasoning_effort: Literal["low", "medium", "high"] | None = None
 
 
 class LimitsCfg(_Strict):
     session_requests: Annotated[int, Field(ge=1, le=200)]
+    summary_reserve: Annotated[int, Field(ge=0, le=20)] = 0
     daily_requests: Annotated[int, Field(ge=1, le=5000)]
     prompt_chars: Annotated[int, Field(ge=1000, le=400_000)]
     rate_limit_wait_s: Annotated[int, Field(ge=0, le=300)]

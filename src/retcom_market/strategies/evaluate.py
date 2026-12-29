@@ -64,6 +64,7 @@ LINEAGE_VERSION = "backtest-lineage.v2"
 UNIVERSE_METHOD = {
     "instrument_master": "every NSE stock with an active NFO future today, plus the main indices",
     "file": "a recorded universe replayed from a file (same members on every date)",
+    "wide_liquidity": "the 300 most traded NSE shares of the months before each month",
     "universe_history": "point-in-time membership: a stock is offered only while a member",
 }
 MC_SEED = 7  # backtest/stats.monte_carlo default: reports are seeded, so they repeat
@@ -175,6 +176,12 @@ def lineage(
                 **hist.coverage_of(days),
             }
             biased = pit_cov["days_static_fallback"] > 0 or not days
+            if data.universe_source == "wide_liquidity":
+                biased = True
+                caveats.append(
+                    "universe: shares delisted before December 2026 are not in the database, so "
+                    "survivorship bias is smaller than with the F&O list but not gone"
+                )
         universe = {
             "source": data.universe_source,
             "method": UNIVERSE_METHOD.get(data.universe_source, "unknown"),
@@ -188,7 +195,7 @@ def lineage(
             missing.append("universe members not recorded")
         if pit_cov is None:
             caveats.append("universe: one static list used for all past years (survivorship bias)")
-        elif biased:
+        elif pit_cov["days_static_fallback"] > 0:
             caveats.append(
                 f"universe: {pit_cov['days_static_fallback']} of {pit_cov['days']} sessions "
                 "outside the point-in-time history used the static list (survivorship bias)"

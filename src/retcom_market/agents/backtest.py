@@ -92,7 +92,12 @@ def evaluate_version(
     final: bool = False,
     pbo: float | None = None,
     extra: Mapping[str, Any] | None = None,
+    wide: bool = False,
 ) -> dict[str, Any]:
+    """``wide``: the same rules on the point-in-time top-300 universe (strategies/wide.py). It is
+    a robustness check stored beside the normal evidence: it never passes or fails a gate."""
+    if wide and final:
+        raise ValueError("the locked test window is read once, on the normal universe")
     row = s.get(db.StrategyVersion, (strat.id, version))
     if row is None:
         raise LookupError(f"unknown version {strat.id} v{version}")
@@ -109,7 +114,7 @@ def evaluate_version(
             db.StrategyBacktest(
                 id=f"bt-{datetime.now(UTC):%Y%m%d%H%M%S}-{uuid.uuid4().hex[:6]}",
                 strategy_id=strat.id,
-                kind="split",
+                kind="wide" if wide else "split",
                 start_day=a,
                 end_day=b,
                 params={k: str(v) for k, v in params.items()},
@@ -122,6 +127,18 @@ def evaluate_version(
                 split=split,
             )
         )
+    if wide:
+        ins, oos = _brief(reps["develop"]), _brief(reps["validate"])
+        res = {
+            "in_sample": ins,
+            "out_of_sample": oos,
+            "holds": all((x["expectancy_r"] or 0) > 0 for x in (ins, oos)),
+            "evaluated_at": datetime.now(UTC).isoformat(),
+            **(dict(extra) if extra else {}),
+        }
+        row.metrics = {**(row.metrics or {}), "wide": res}
+        s.flush()
+        return {"strategy_id": strat.id, "version": version, "wide": res}
     verdict = gates.backtest_gates(reps["develop"], reps["validate"], m.horizon, pbo)
     metrics = dict(row.metrics or {})
     metrics.update(

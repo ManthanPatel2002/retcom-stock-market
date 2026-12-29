@@ -18,7 +18,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from retcom_market.advisor import db
-from retcom_market.llm.config import default_cfg, load
+from retcom_market.llm.config import RoleCfg, default_cfg, load
 from retcom_market.llm.errors import LlmError
 from retcom_market.llm.openrouter import OpenRouter, strict_schema
 from retcom_market.llm.router import ModelRouter, parse
@@ -83,8 +83,10 @@ class Net:
 def make(engine: Engine, net: Callable[[httpx.Request], httpx.Response], key: str | None = KEY,
          **limits: int) -> tuple[ModelRouter, list[float]]:  # fmt: skip
     cfg = default_cfg()
-    if limits:
-        cfg = cfg.model_copy(update={"limits": cfg.limits.model_copy(update=limits)})
+    role = RoleCfg(models=(GLM, INT, AUTO), max_tokens=4000)  # fixed: llm.toml changes often
+    cfg = cfg.model_copy(update={"roles": {k: role for k in cfg.roles}})
+    limits = {"summary_reserve": 0, **limits}
+    cfg = cfg.model_copy(update={"limits": cfg.limits.model_copy(update=limits)})
     slept: list[float] = []
     cl = OpenRouter(cfg.openrouter, SecretStr(key) if key else None, httpx.MockTransport(net))
     return ModelRouter(engine, cl, cfg, now=lambda: T0, sleep=slept.append), slept
@@ -190,6 +192,24 @@ def test_session_and_daily_budgets_count_failures(engine: Engine) -> None:
     with pytest.raises(LlmError) as e:
         r.ask("news", "s", "u", Out, session_id="c")
     assert e.value.code == "budget" and len(calls(engine)) == 3
+
+
+def test_requests_are_kept_for_the_two_final_summaries(engine: Engine) -> None:
+    r, _ = make(engine, Net(*[reply(GOOD)] * 3), session_requests=3, summary_reserve=2)
+    r.ask("news", "s", "u", Out, session_id="a")
+    with pytest.raises(LlmError) as e:
+        r.ask("technical", "s", "u", Out, session_id="a")
+    assert e.value.code == "budget"
+    r.ask("reviewer", "s", "u", Out, session_id="a")
+    assert r.ask("advisor", "s", "u", Out, session_id="a").requests == 1
+
+
+def test_default_models_leave_room_for_reasoning(engine: Engine) -> None:
+    cfg, net = default_cfg(), Net(reply(GOOD))
+    assert all("openrouter/free" not in x.models for x in cfg.roles.values())  # picks any model
+    assert all(x.max_tokens >= 8000 and len(x.models) >= 2 for x in cfg.roles.values())
+    make(engine, net)[0].ask("news", "s", "u", Out)
+    assert net.sent[0]["reasoning"] == {"effort": "low"}
 
 
 def test_a_model_that_keeps_failing_is_put_aside(engine: Engine) -> None:

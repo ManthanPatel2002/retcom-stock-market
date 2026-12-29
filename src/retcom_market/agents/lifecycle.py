@@ -38,6 +38,8 @@ STATUSES: tuple[Status, ...] = (
 )
 # Versions that produce candidates in a run; only "approved" ones can be published by the leader.
 TRADING: tuple[Status, ...] = ("approved", "paper")
+# Paper versions of one strategy that may run side by side: the current one and one challenger.
+MAX_PAPER = 2
 # Only these statuses count as validated (passed the gates with recorded evidence).
 VALIDATED: tuple[Status, ...] = ("approved",)
 # The five templates the user chose on 2026-12-07 (PLAN-5-STYLES) start as PAPER v1 (unvalidated:
@@ -48,6 +50,8 @@ BOOTSTRAP_PAPER = frozenset(
 # Allowed moves: (from, to) -> who may make it.
 MOVES: dict[tuple[str, str], Literal["engine", "user"]] = {
     ("candidate", "backtested"): "engine",
+    # an unproven paper trial: only by the user; it stays "unvalidated" until every gate passes
+    ("candidate", "paper"): "user",
     ("backtested", "paper"): "user",
     ("paper", "approved"): "user",
     ("paper", "backtested"): "user",
@@ -218,7 +222,8 @@ def ensure_versions(
 
 def trading_versions(s: Session, strat: Strategy) -> list[Version]:
     """Versions that trade now (approved first, then paper), params validated against the
-    template. A strategy may run one approved and one paper version side by side."""
+    template. A strategy may run one approved version and ``MAX_PAPER`` paper versions side by
+    side: the lowest-numbered (current) one and the newest challenger."""
     out: list[Version] = []
     for v in versions(s, strat.id):
         if v.status not in TRADING:
@@ -229,13 +234,11 @@ def trading_versions(s: Session, strat: Strategy) -> list[Version]:
             continue
         out.append(Version(strat.id, v.version, v.status, p))
     out.sort(key=lambda x: (x.status != "approved", -x.version))
-    seen: set[str] = set()
-    keep = []
-    for x in out:
-        if x.status not in seen:
-            seen.add(x.status)
-            keep.append(x)
-    return keep
+    approved = [x for x in out if x.status == "approved"][:1]
+    paper = [x for x in out if x.status == "paper"]  # newest first
+    if len(paper) > MAX_PAPER:
+        paper = [*paper[: MAX_PAPER - 1], paper[-1]]
+    return approved + paper
 
 
 def approved_version(s: Session, strategy_id: str) -> db.StrategyVersion | None:
@@ -267,6 +270,12 @@ def move(
     if who == "user" and actor != "user":
         raise LifecycleError(f"{row.status} -> {to} needs the user's decision")
     evidence: dict[str, Any] = {}
+    if to == "paper" and row.status != "approved":
+        busy = [v.version for v in versions(s, strategy_id) if v.status == "paper"]
+        if len(busy) >= MAX_PAPER:
+            raise LifecycleError(
+                f"{strategy_id} already runs {len(busy)} versions on paper: retire one first"
+            )
     if to == "approved":
         evidence = approval_evidence(row)  # raises when a gate is missing or failed
     before = {"status": row.status}

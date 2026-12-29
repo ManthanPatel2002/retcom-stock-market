@@ -15,7 +15,7 @@ from sqlalchemy import Engine
 
 from retcom_market.md import bus, store
 from retcom_market.md.instruments import WS_EXCHANGE_TYPE
-from retcom_market.md.recorder import chain_window, nearest_expiries, snapshot_rows
+from retcom_market.md.recorder import chain_window, feed_live, nearest_expiries, snapshot_rows
 from retcom_market.md.service import MdService
 from retcom_market.md.subs import SubRequest
 from retcom_market.md.ws import SNAP
@@ -56,9 +56,10 @@ async def recorder_loop(
                     want += [
                         SubRequest(o.token, WS_EXCHANGE_TYPE[o.exchange], SNAP, 3) for o in win
                     ]
-                    rows += snapshot_rows(
-                        now.replace(second=0, microsecond=0), win, svc.latest, spot, today
-                    )
+                    if feed_live(spot_tick, now):
+                        rows += snapshot_rows(
+                            now.replace(second=0, microsecond=0), win, svc.latest, spot, today
+                        )
             await redis.hset(bus.WANT, mapping={CLIENT: bus.want_to_json(want)})
             if rows:
                 await asyncio.to_thread(store.insert_chain, engine, rows)

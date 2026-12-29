@@ -13,7 +13,12 @@ from retcom_market.strategies import engine
 
 
 def live_context(
-    eng: Any, data: Any, strat: Any, today: date, params: dict[str, Any]
+    eng: Any,
+    data: Any,
+    strat: Any,
+    today: date,
+    params: dict[str, Any],
+    cache: dict[str, Any] | None = None,
 ) -> tuple[Any, dict[str, Any]]:
     from zoneinfo import ZoneInfo
 
@@ -50,7 +55,7 @@ def live_context(
         try:
             await c.login()
             names = ["NIFTY"] if strat.style == "options_intraday" else list(data.daily)
-            return await live.intraday_inputs(c, eng, names, today, decide, want)
+            return await live.intraday_inputs(c, eng, names, today, decide, want, cache)
         finally:
             await c.close()
 

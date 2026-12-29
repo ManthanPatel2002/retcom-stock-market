@@ -68,6 +68,8 @@ def add_parsers(sub: Any) -> None:
     st = sub.add_parser("strategy", help="strategy versions and lifecycle")
     st.add_argument("strategy_cmd", choices=("list", "decide", "backtest", "propose"))
     st.add_argument("--final", action="store_true", help="read the locked test window (once)")
+    st.add_argument("--universe", choices=("fo", "wide"), default="fo", help="backtest: today's "
+                    "F&O list, or the 300 most traded shares of each past month")  # fmt: skip
     st.add_argument("--walk-forward", action="store_true", help="also run the grid for PBO")
     st.add_argument("--param", action="append", default=[], help="propose: name=value")
     st.add_argument("--agent", choices=TRADERS)
@@ -356,15 +358,23 @@ def _cmd_backtest(s: Session, a: argparse.Namespace) -> int:
     w = abt.windows(strat, DEFAULT_START[strat.style])
     end = w["test"][1] if a.final else w["validate"][1]
     eng = _engine()
-    data = sdata.build(
-        eng,
-        MdSettings().data_dir(),
-        w["develop"][0],
-        end,
-        with_minute=strat.timeframe == "1m",
-        fundamentals_mode="require",
-        lots=_lots(eng),
-    )
+    is_wide = a.universe == "wide"
+    if is_wide:
+        from retcom_market.strategies import wide
+
+        if a.final or a.walk_forward or not wide.supports(strat):
+            return acli.fail("--universe wide: daily price-based strategies, normal windows only")
+        data = wide.build(eng, MdSettings().data_dir(), w["develop"][0], end)
+    else:
+        data = sdata.build(
+            eng,
+            MdSettings().data_dir(),
+            w["develop"][0],
+            end,
+            with_minute=strat.timeframe == "1m",
+            fundamentals_mode="require",
+            lots=_lots(eng),
+        )
     if "NIFTY" not in data.index:
         return acli.fail("no NIFTY history loaded yet")
     rules = load_rules()
@@ -404,6 +414,7 @@ def _cmd_backtest(s: Session, a: argparse.Namespace) -> int:
         final=a.final,
         pbo=pbo,
         extra=json.loads(json.dumps(extra, default=str)),
+        wide=is_wide,
     )
     return acli.emit(out)
 

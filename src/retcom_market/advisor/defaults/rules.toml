@@ -46,10 +46,12 @@ intraday_flat_by = "15:15"
 
 [holidays]
 # NSE trading holidays: same 2026 list as sim/defaults/paper_rules.toml [holidays].EQ, [Uncertain] until checked
-# against NSE/CMTR/71775 + NSE/CMTR/72260 (disputed dates not listed). 2027: not published yet.
+# against NSE/CMTR/71775 + NSE/CMTR/72260 (disputed dates not listed). 2027: NSE/CMTR/78111, checked.
 dates = [
   "2026-01-15", "2026-01-26", "2026-03-03", "2026-04-03", "2026-04-14", "2026-05-01",
   "2026-05-28", "2026-06-26", "2026-09-14", "2026-10-20", "2026-12-25",
+  "2027-01-26", "2027-03-10", "2027-03-22", "2027-03-26", "2027-04-14", "2027-04-15",
+  "2027-04-19", "2027-05-17", "2027-06-16", "2027-10-29",
 ]
 
 # RBI repo changes for the macro regime (hike in last 6 months -> tightening). Add each MPC decision.

@@ -11,7 +11,7 @@ import pytest
 from retcom_market.md import bus
 from retcom_market.md.backfill import backfill, to_parquet, windows
 from retcom_market.md.candles import CandleBuilder, MinuteBar, roll_up
-from retcom_market.md.recorder import chain_window, nearest_expiries, snapshot_rows
+from retcom_market.md.recorder import chain_window, feed_live, nearest_expiries, snapshot_rows
 from retcom_market.md.service import MdService, TickTee, replay_file
 from retcom_market.md.smartapi import Candle, SmartApiError
 from retcom_market.md.subs import SubRequest, plan
@@ -197,20 +197,29 @@ def test_recorder_window_and_rows() -> None:
     win = chain_window(opts, "NIFTY", e1, D(25740), strikes_each_side=2)
     assert sorted({o.strike for o in win}) == [D(s) for s in (25500, 25600, 25700, 25800, 25900)]
     ce = next(o for o in win if o.strike == D(25700) and o.kind is Kind.CE)
+    now = T0 - timedelta(days=3)
     t = Tick(
         mode=SNAP,
         exchange_type=2,
         token=ce.token,
         seq=1,
-        exch_ts=T0,
+        exch_ts=now,
         ltp=D("120"),
         volume=10,
         oi=5,
         bids=(Level(D("119.9"), 65),),
         asks=(Level(D("120.1"), 130),),
     )
-    rows = snapshot_rows(T0, win, {ce.token: t}, D(25740), date(2026, 12, 5))
+    rows = snapshot_rows(now, win, {ce.token: t}, D(25740), date(2026, 12, 5))
     assert len(rows) == 1 and rows[0]["bid"] == D("119.9") and rows[0]["iv"] is not None
+    # yesterday's last price under today's time would be false history
+    assert snapshot_rows(T0, win, {ce.token: t}, D(25740), date(2026, 12, 8)) == []
+
+
+def test_recorder_stops_when_the_index_feed_is_old() -> None:
+    spot = tick("99926000", 0, "25740")
+    assert feed_live(spot, T0 + timedelta(seconds=90))
+    assert not feed_live(spot, T0 + timedelta(seconds=150)) and not feed_live(None, T0)
 
 
 # ------------------------------------------------------------------ service + replay
