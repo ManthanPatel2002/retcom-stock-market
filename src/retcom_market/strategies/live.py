@@ -17,7 +17,7 @@ import contextlib
 import io
 import logging
 from argparse import Namespace
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -37,7 +37,7 @@ from retcom_market.advisor.risk import load_risk_config
 from retcom_market.advisor.rules import load_rules
 from retcom_market.md import bulk
 from retcom_market.md import db as mdb
-from retcom_market.md.smartapi import SmartApiError
+from retcom_market.md.patient import BrokerBusy, patient
 from retcom_market.strategies import factors as fx
 from retcom_market.strategies import synth
 from retcom_market.strategies.base import Context, Signal, Strategy, check_params
@@ -488,31 +488,6 @@ def daily_context(data: Dataset, strat: Strategy, today: date) -> Context:
     )
 
 
-RETRY_WAITS_S = (10, 20, 40, 60)  # the broker throttles price requests in market hours
-MAX_WAIT_S = 480  # for one whole scan: after that a missing symbol is left out, and counted
-BUSY = frozenset({"rate_limited", "timeout", "http_403", "http_429", "http_502", "http_503"})
-
-
-async def patient[T](
-    call: Callable[[], Awaitable[T]],
-    cache: dict[str, Any],
-    sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
-    max_wait: float = MAX_WAIT_S,
-) -> T | None:
-    """Run one broker request; when the broker is busy, wait and ask again. None = gave up."""
-    for wait in (*RETRY_WAITS_S, None):
-        try:
-            return await call()
-        except SmartApiError as e:
-            if e.kind not in BUSY:
-                raise
-            if wait is None or cache.get("waited", 0) + wait > max_wait:
-                return None
-            cache["waited"] = cache.get("waited", 0) + wait
-            await sleep(wait)
-    return None
-
-
 async def intraday_inputs(
     client: Any,
     engine: Engine,
@@ -541,7 +516,7 @@ async def intraday_inputs(
             want = {ex: [t for _, t in chunk]}
             qs = await patient(partial(client.quotes, "FULL", want), cache)
             if qs is None:
-                raise SmartApiError("rate_limited")  # without opening prices there is no scan
+                raise BrokerBusy  # without opening prices there is no scan
             tok2name = {t: n for n, t in chunk}
             for q in qs:
                 if q.open and q.open > 0 and q.symbolToken in tok2name:

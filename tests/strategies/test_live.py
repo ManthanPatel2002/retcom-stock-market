@@ -142,6 +142,7 @@ def test_adoption_needs_positive_oos_with_enough_trades() -> None:
 
 
 def test_a_busy_broker_is_asked_again_and_then_left_out() -> None:
+    from retcom_market.md.patient import patient
     from retcom_market.md.smartapi import SmartApiError
 
     slept: list[float] = []
@@ -161,10 +162,10 @@ def test_a_busy_broker_is_asked_again_and_then_left_out() -> None:
         return call
 
     cache: dict[str, Any] = {}
-    assert asyncio.run(live.patient(broker(2), cache, sleep)) == "ok" and slept == [10, 20]
-    assert asyncio.run(live.patient(broker(9), {}, sleep)) is None
+    assert asyncio.run(patient(broker(2), cache, sleep)) == "ok" and slept == [10, 20]
+    assert asyncio.run(patient(broker(9), {}, sleep)) is None
     n = len(slept)
-    assert asyncio.run(live.patient(broker(1), {"waited": 475}, sleep)) is None
+    assert asyncio.run(patient(broker(1), {"waited": 475}, sleep)) is None
     assert len(slept) == n  # the scan's waiting time is used up
     with pytest.raises(SmartApiError):
-        asyncio.run(live.patient(broker(1, "api_AB1010"), {}, sleep))
+        asyncio.run(patient(broker(1, "api_AB1010"), {}, sleep))

@@ -24,6 +24,7 @@ from sqlalchemy import Engine, select
 from retcom_market.advisor.indicators import Bar
 from retcom_market.md import bulk
 from retcom_market.md import db as mdb
+from retcom_market.md.patient import patient
 
 log = logging.getLogger("retcom.advisor.paperbars")
 IST = ZoneInfo("Asia/Kolkata")
@@ -105,8 +106,6 @@ async def fetch_minutes(
     client: Any, recs: Sequence[Any], eng: Engine, now: datetime, sleep: Any = asyncio.sleep
 ) -> dict[str, Bars]:
     """Rec id -> 1-minute bars (stocks) or net premium bars (options)."""
-    from retcom_market.strategies.live import patient
-
     waited: dict[str, Any] = {}
     seen: dict[tuple[str, str, datetime], Bars | None] = {}
 

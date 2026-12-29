@@ -7,6 +7,11 @@
   `strategies/wide.py`: point-in-time top-300 universe from hist.candles_1d (`strategy backtest --universe wide`), a robustness check that
   never passes or fails a gate. LLM roles: no `openrouter/free`, max_tokens 12000. 2027 holidays from NSE/CMTR/78111.
   Knowledge: 17-quant (evaluation-metrics, survivorship-bias, robustness-testing), 23-financial-data/data-engineering.
+  Found in the live rehearsal and fixed: busy broker (`md/patient.py` waits and asks again), empty downloads were cached 4 h and
+  made the regime unknown (`datasvc.histories`: second source, never keeps a failed download), paper trades had no prices for
+  intraday, options and most stocks (`advisor/paperbars.py`), options now close on expiry day.
+  Live since 2026-12-29: 10 candidates v1 on paper (user-approved, unproven). Wide check, out-of-sample: tech_trend_hold +0.48R/48,
+  tech_52wk_breakout +0.24R/60 (in-sample negative), tech_pullback -0.03R/249 (does not hold up).
   Next: NSE F&O bhavcopy import (needs the user's OK to download).
 - 2026-12-18 market-intelligence: merged (PR #7) and deployed. Live DB at SM 0013 / BE 0012 (0007 moved options_weekly, longterm_ft, intraday_news v1 to paper; backup ~/retcom-backups/pre_mi_2026-12-18.dump). retcom-worker enabled. Follow-up fix/mi-live-followups: coverage refresh merges a symbol's security rows (42 symbols have two tokens), provider_health summary counts ok/failed. Live gap: full-market daily bars end 2026-12-09 (only 224 symbols after), so the universe marks most symbols stale. Gateway: gateway/, scanner/ (bin/scanner), jobs/ (bin/jobs), advisor/calibration.py. Then SM #9: longterm_ft forming stage, walk-forward checkpoints (backtest --resume). Intraday scanner not built: local 1m bars are thin/stale and a second SmartAPI login kicks the feed. Details: workspace docs/implementation/FINAL_REPORT.md.
 - 2026-12-04: Quote model + Yahoo provider (NSE/BSE), 18 tests.
