@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-CAPABILITY_VERSION = "options-capability.v1"
+CAPABILITY_VERSION = "options-capability.v2"
 Level = Literal["supported", "partially_supported", "synthetic", "research_only", "unsupported"]
 
 
@@ -56,9 +56,11 @@ CAPABILITIES: tuple[Capability, ...] = (
     ),
     Capability(
         "historical_option_chain",
-        "unsupported",
-        "no stored option-chain history; none is fabricated",
-        "-",
+        "partially_supported",
+        "own full-chain snapshots every minute since 2026-12-29 (NIFTY, BANKNIFTY); before that "
+        "unofficial 1-minute prices and OI of expired contracts from May 2021, checked against "
+        "our index minutes, without bid/ask; NSE daily files only when downloaded by hand",
+        "md/recorder.py, md/optionhist.py, md/optioncheck.py, md/fobhav.py",
     ),
     Capability(
         "backtest_option_prices",
@@ -66,6 +68,13 @@ CAPABILITIES: tuple[Capability, ...] = (
         "Black-Scholes on the index path, IV from India VIX plus a smile proxy, a fixed "
         "half-spread per leg; real premiums, skew and liquidity are not known",
         "strategies/synth.py",
+    ),
+    Capability(
+        "backtest_real_option_prices",
+        "partially_supported",
+        "second test on real 1-minute premiums; spread and lot sizes are still assumptions, and "
+        "it never passes or fails a gate",
+        "strategies/realopt.py",
     ),
     Capability(
         "backtest_option_results",

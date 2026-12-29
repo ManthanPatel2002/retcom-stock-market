@@ -76,7 +76,7 @@ class PaperScanP(_P):
 class VersionTestP(_P):
     strategy_id: StrategyId
     version: Annotated[int, Field(ge=1, le=10_000)]
-    universe: Literal["fo", "wide"] = "fo"
+    universe: Literal["fo", "wide", "real_options"] = "fo"
 
 
 class BacktestP(_P):
@@ -402,14 +402,14 @@ def version_test(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
             if row is None:
                 raise ValueError(f"unknown version {p.strategy_id} v{p.version}")
             m = row.metrics or {}
-            return dict(m.get("wide") or {}) if p.universe == "wide" else dict(m)
+            return dict(m) if p.universe == "fo" else dict(m.get(p.universe) or {})
 
     who = {"strategy_id": p.strategy_id, "version": p.version, "universe": p.universe}
     if metrics().get("evaluated_at"):
         return {**who, "skipped": "already tested"}
     argv = [sys.executable, "-m", "retcom_market.advisor", "strategy", "backtest", "--id",
             p.strategy_id, "--version", str(p.version)]  # fmt: skip
-    argv += ["--universe", "wide"] if p.universe == "wide" else ["--walk-forward"]
+    argv += ["--walk-forward"] if p.universe == "fo" else ["--universe", p.universe]
     run_bounded(ctx, bounded_argv(ctx.cfg, "backtest", argv),
                 ctx.cfg.classes["backtest"].timeout_s, "backtest running")  # fmt: skip
     m = metrics()

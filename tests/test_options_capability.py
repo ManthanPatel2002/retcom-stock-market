@@ -6,7 +6,8 @@ from retcom_market.strategies.templates import REGISTRY
 
 
 def test_no_capability_claims_real_history_it_does_not_have() -> None:
-    assert oc.level("historical_option_chain") == "unsupported"
+    assert oc.level("historical_option_chain") == "partially_supported"  # no bid/ask before 2026-12
+    assert oc.level("historical_lot_sizes") == "unsupported"
     assert oc.level("backtest_option_prices") == "synthetic"
     assert oc.level("backtest_option_results") == "research_only"
     assert len({c.id for c in oc.CAPABILITIES}) == len(oc.CAPABILITIES)

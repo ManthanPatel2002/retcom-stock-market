@@ -32,7 +32,7 @@ from retcom_market.advisor import db
 from retcom_market.agents import lifecycle
 from retcom_market.agents.catalog import meta
 from retcom_market.agents.review import paper_results
-from retcom_market.strategies import wide
+from retcom_market.strategies import realopt, wide
 from retcom_market.strategies.base import Strategy, check_params, defaults
 from retcom_market.strategies.engine import IST
 from retcom_market.strategies.templates import REGISTRY
@@ -66,7 +66,7 @@ def config() -> Config:
 class Test:
     strategy_id: str
     version: int
-    universe: Literal["fo", "wide"]
+    universe: Literal["fo", "wide", "real_options"]
 
 
 def week_of(now: datetime) -> str:
@@ -178,14 +178,20 @@ def plan(s: Session, now: datetime, cfg: Config | None = None) -> dict[str, Any]
 
 
 def wide_tests(s: Session, cfg: Config) -> list[Test]:
-    """Trading versions of price-based daily strategies without a wide test yet."""
+    """Trading versions without their second test yet: the wide stock list for price-based daily
+    strategies, real option prices for option strategies."""
     out = []
     for sid, strat in sorted(REGISTRY.items()):
-        if not wide.supports(strat):
+        kind: Literal["wide", "real_options"]
+        if wide.supports(strat):
+            kind = "wide"
+        elif realopt.supports(strat):
+            kind = "real_options"
+        else:
             continue
         for v in lifecycle.versions(s, sid):
-            if v.status in lifecycle.TRADING and not (v.metrics or {}).get("wide"):
-                out.append(Test(sid, v.version, "wide"))
+            if v.status in lifecycle.TRADING and not (v.metrics or {}).get(kind):
+                out.append(Test(sid, v.version, kind))
     return out[: cfg.wide_tests]
 
 

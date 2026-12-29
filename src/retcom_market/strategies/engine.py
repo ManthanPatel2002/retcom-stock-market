@@ -26,8 +26,9 @@ from retcom_market.advisor.rules import Rules
 from retcom_market.backtest.walkforward import HoldoutLock, Mode
 from retcom_market.fundamentals import pit
 from retcom_market.strategies import factors as fx
-from retcom_market.strategies import synth
+from retcom_market.strategies import realopt, synth
 from retcom_market.strategies.base import Context, Params, Signal, Strategy, check_params
+from retcom_market.strategies.realopt import RealOptions
 from retcom_market.strategies.universe import UniverseHistory
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -90,6 +91,7 @@ class Dataset:
     # Milestone E: point-in-time membership (strategies/universe.py). On a covered day only
     # members are offered to the strategy; uncovered days use every loaded stock (counted).
     membership: UniverseHistory | None = None
+    real_options: RealOptions | None = None  # real premiums instead of modelled ones (realopt.py)
     _days: dict[str, list[date]] = field(default_factory=dict, repr=False)
     _views: dict[tuple[str, date], Upto] = field(default_factory=dict, repr=False, init=False)
 
@@ -337,7 +339,11 @@ def _fill(
             if ex.cap.missing_volume == "reject":
                 counts["rejected"] = counts.get("rejected", 0) + 1
                 return None
-        return synth.option_trade(strat.id, sig, replace(pi, liquidity=None), path, data, rules, d)
+        pi = replace(pi, liquidity=None)
+        if data.real_options is not None:
+            real = data.real_options
+            return realopt.option_trade(strat.id, sig, pi, path, data, real, rules, d)
+        return synth.option_trade(strat.id, sig, pi, path, data, rules, d)
     res = simulate(pi, path, rules)
     for k, v in res.liquidity.items():
         counts[k] = counts.get(k, 0) + v

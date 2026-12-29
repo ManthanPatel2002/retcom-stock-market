@@ -367,6 +367,20 @@ def cmd_adjustment(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_options(a: argparse.Namespace) -> int:
+    from retcom_market.md import fobhav, optioncheck, optionhist
+
+    root = MdSettings().data_dir()
+    if a.options_cmd == "fetch":
+        out = optionhist.fetch(root)
+    elif a.options_cmd == "check":
+        out = optioncheck.check(root)
+    else:
+        out = fobhav.import_folder(root, sorted(Path(a.folder).expanduser().glob("*.zip")))
+    print(json.dumps(out, indent=1))
+    return 1 if out.get("failed") else 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     require_paper()  # TRADING_MODE=paper or refuse to start (retcom_market/safety.py)
     p = argparse.ArgumentParser(prog="retcom_market.md")
@@ -422,12 +436,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     from retcom_market.gateway import cli as gw_cli
 
     gw_cli.add_parsers(sub)
+    op = sub.add_parser("options", help="history of expired index options: fetch / check / import")
+    ops = op.add_subparsers(dest="options_cmd", required=True)
+    ops.add_parser("fetch", help="download what is missing (personal, non-commercial use)")
+    ops.add_parser("check", help="clean new files and compare them with our index prices")
+    im = ops.add_parser("import-nse", help="read NSE daily F&O zips you downloaded by hand")
+    im.add_argument("folder")
     aj = sub.add_parser("adjustment", help="read-only price adjustment / vintage report")
     aj.add_argument("--root", default="")
     aj.add_argument("--cache", default="", help="advisor bar cache (universe.json)")
     aj.add_argument("--actions", action="append", help="NSE corporate actions CSV (repeatable)")
     aj.add_argument("--out", default="")
     a = p.parse_args(argv)
+    if a.cmd == "options":
+        return cmd_options(a)
     if a.cmd == "adjustment":
         return cmd_adjustment(a)
     if a.cmd in ("providers", "coverage"):

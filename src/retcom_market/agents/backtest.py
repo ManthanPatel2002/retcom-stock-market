@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from sqlalchemy.orm import Session
 
@@ -37,6 +37,9 @@ WF_FIT = {
     "options_intraday": (365, 91, 1),
     "options_weekly": (365, 182, 10),
 }
+
+
+Check = Literal["wide", "real_options"]
 
 
 class Runner(Protocol):
@@ -92,11 +95,12 @@ def evaluate_version(
     final: bool = False,
     pbo: float | None = None,
     extra: Mapping[str, Any] | None = None,
-    wide: bool = False,
+    check: Check | None = None,
 ) -> dict[str, Any]:
-    """``wide``: the same rules on the point-in-time top-300 universe (strategies/wide.py). It is
-    a robustness check stored beside the normal evidence: it never passes or fails a gate."""
-    if wide and final:
+    """``check``: a robustness check stored beside the normal evidence; it never passes or fails a
+    gate. ``wide`` = the point-in-time top-300 universe (strategies/wide.py), ``real_options`` =
+    real option prices instead of modelled ones (strategies/realopt.py)."""
+    if check and final:
         raise ValueError("the locked test window is read once, on the normal universe")
     row = s.get(db.StrategyVersion, (strat.id, version))
     if row is None:
@@ -114,7 +118,7 @@ def evaluate_version(
             db.StrategyBacktest(
                 id=f"bt-{datetime.now(UTC):%Y%m%d%H%M%S}-{uuid.uuid4().hex[:6]}",
                 strategy_id=strat.id,
-                kind="wide" if wide else "split",
+                kind=check or "split",
                 start_day=a,
                 end_day=b,
                 params={k: str(v) for k, v in params.items()},
@@ -127,7 +131,7 @@ def evaluate_version(
                 split=split,
             )
         )
-    if wide:
+    if check:
         ins, oos = _brief(reps["develop"]), _brief(reps["validate"])
         res = {
             "in_sample": ins,
@@ -136,9 +140,9 @@ def evaluate_version(
             "evaluated_at": datetime.now(UTC).isoformat(),
             **(dict(extra) if extra else {}),
         }
-        row.metrics = {**(row.metrics or {}), "wide": res}
+        row.metrics = {**(row.metrics or {}), check: res}
         s.flush()
-        return {"strategy_id": strat.id, "version": version, "wide": res}
+        return {"strategy_id": strat.id, "version": version, check: res}
     verdict = gates.backtest_gates(reps["develop"], reps["validate"], m.horizon, pbo)
     metrics = dict(row.metrics or {})
     metrics.update(

@@ -205,7 +205,10 @@ def lineage(
     options = None
     if strategy is not None and "options" in strategy.needs:
         missing.append("option lot sizes come from today's instrument master (not replayable)")
-        caveats.append("options are priced synthetically with today's lot sizes")
+        if data is not None and data.real_options is not None:
+            caveats.append("real 1-minute option prices from an unofficial history, no bid/ask")
+        else:
+            caveats.append("options are priced synthetically with today's lot sizes")
         caveats.append("option results are research-only (options_capability.py)")
         options = opcap.table()
     code = dict(code) if code is not None else lin.code_revision()

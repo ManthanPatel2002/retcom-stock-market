@@ -68,8 +68,13 @@ def add_parsers(sub: Any) -> None:
     st = sub.add_parser("strategy", help="strategy versions and lifecycle")
     st.add_argument("strategy_cmd", choices=("list", "decide", "backtest", "propose"))
     st.add_argument("--final", action="store_true", help="read the locked test window (once)")
-    st.add_argument("--universe", choices=("fo", "wide"), default="fo", help="backtest: today's "
-                    "F&O list, or the 300 most traded shares of each past month")  # fmt: skip
+    st.add_argument(
+        "--universe",
+        choices=("fo", "wide", "real_options"),
+        default="fo",
+        help="backtest: today's F&O list, the 300 most traded shares of each past month, or "
+        "option strategies on real past option prices",
+    )
     st.add_argument("--walk-forward", action="store_true", help="also run the grid for PBO")
     st.add_argument("--param", action="append", default=[], help="propose: name=value")
     st.add_argument("--agent", choices=TRADERS)
@@ -362,8 +367,21 @@ def _cmd_backtest(s: Session, a: argparse.Namespace) -> int:
     w = abt.windows(strat, DEFAULT_START[strat.style])
     end = w["test"][1] if a.final else w["validate"][1]
     eng = _engine()
-    is_wide = a.universe == "wide"
-    if is_wide:
+    check = a.universe if a.universe != "fo" else None
+    first = DEFAULT_START[strat.style]
+    if check == "real_options":
+        from retcom_market.md.optioncheck import OptionStore, first_day
+        from retcom_market.strategies import realopt
+
+        store_ = OptionStore(MdSettings().data_dir())
+        begin = first_day(store_, "NIFTY")
+        if a.final or a.walk_forward or not realopt.supports(strat):
+            return acli.fail("--universe real_options: option strategies, normal windows only")
+        if begin is None:
+            return acli.fail("no checked option history yet: run md options fetch, then check")
+        first = max(first, begin)
+        w = abt.windows(strat, first)
+    if check == "wide":
         from retcom_market.strategies import wide
 
         if a.final or a.walk_forward or not wide.supports(strat):
@@ -382,6 +400,15 @@ def _cmd_backtest(s: Session, a: argparse.Namespace) -> int:
     if "NIFTY" not in data.index:
         return acli.fail("no NIFTY history loaded yet")
     rules = load_rules()
+    model: dict[str, Any] = {}
+    if check == "real_options":  # the same months on modelled prices, to see the difference
+        modelled = abt.EngineRunner(data, rules)
+        vp = s.get(db.StrategyVersion, (strat.id, version))
+        pv = {k: Decimal(str(v)) for k, v in ((vp.params if vp else None) or {}).items()}
+        for split in ("develop", "validate"):
+            rep, n = modelled.report(strat, *w[split], pv, False)
+            model[split] = {"trades": n, "expectancy_r": rep.get("expectancy_r")}
+        data.real_options = realopt.RealOptions(store_)
     cov = sdata.coverage(data)
     vrow = s.get(db.StrategyVersion, (strat.id, version))
     params = dict(vrow.params) if vrow is not None else {}
@@ -414,12 +441,17 @@ def _cmd_backtest(s: Session, a: argparse.Namespace) -> int:
         abt.EngineRunner(data, rules, n_variants=max(1, len(lifecycle.versions(s, strat.id)))),
         strat,
         version,
-        first_day=DEFAULT_START[strat.style],
+        first_day=first,
         final=a.final,
         pbo=pbo,
         extra=json.loads(json.dumps(extra, default=str)),
-        wide=is_wide,
+        check=check,
     )
+    if check == "real_options" and data.real_options is not None and vrow is not None:
+        seen = {"model_same_period": model, "prices": data.real_options.describe()}
+        found = {**(vrow.metrics or {})[check], **json.loads(json.dumps(seen, default=str))}
+        vrow.metrics = {**(vrow.metrics or {}), check: found}
+        out[check] = found
     return acli.emit(out)
 
 

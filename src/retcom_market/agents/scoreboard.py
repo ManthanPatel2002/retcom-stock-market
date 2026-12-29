@@ -110,11 +110,17 @@ def light(status: str, p: Mapping[str, Any], bt: Mapping[str, Any] | None) -> tu
     return "good", "Winning on paper, near or above the backtest."
 
 
+def _check(m: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """A second test of the same rules (backtest.Check): shown, never a gate."""
+    if not m:
+        return None
+    return {"backtest": _bt(m.get("out_of_sample")), "holds": bool(m.get("holds"))}
+
+
 def _version(v: db.StrategyVersion, p: Mapping[str, Any] | None) -> dict[str, Any]:
     m = v.metrics or {}
     pj, oos = _paper_json(p), _bt(m.get("out_of_sample"))
     code, text = light(v.status, pj, oos)
-    w = m.get("wide") or {}
     return {
         "version": v.version,
         "status": v.status,
@@ -125,9 +131,8 @@ def _version(v: db.StrategyVersion, p: Mapping[str, Any] | None) -> dict[str, An
         "gates_passed": bool(m.get("passed_backtest_gates")),
         "synthetic": bool(m.get("synthetic")),
         "backtest": oos,
-        "wide": {"backtest": _bt(w.get("out_of_sample")), "holds": bool(w.get("holds"))}
-        if w
-        else None,
+        "wide": _check(m.get("wide")),
+        "real_options": _check(m.get("real_options")),
         "paper": pj,
         "light": code,
         "reading": text,
