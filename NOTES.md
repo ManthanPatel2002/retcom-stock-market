@@ -187,8 +187,9 @@
 - 2026-12-29: Worker fixes found at go-live: `provider_health` and the agent scan left DB connections open (57 idle, cause of
   "too many clients"); `queue.enqueue` failed after ~10 inserts on one connection (bound values in the ON CONFLICT condition).
 ## Next
-- Manual research go-live (needs approval): docs/implementation/manual-research-roadmap.md. Then `python -m
-  retcom_market.research probe` with the real key: live model answers are untested.
+- Manual research is live locally since 2026-12-29 (not pushed). Open: (a) `md bulk` refetches 5 days only, so a split leaves
+  half-adjusted history (BOSCHLTD, TECHM daily repaired by hand; their 1-minute files not); (b) free fallback model is too weak
+  (invalid answers); (c) nothing forward-tests daily in manual mode.
 - Screen replay (`analysis/screen_replay.py`) cannot measure anything on today's fundamentals file: the screen needs
   4 filed annual results and no company has them before 2025-11-15. Re-run it after a deeper fundamentals-history
   fetch (FD-3) or once 2026 results mature.
