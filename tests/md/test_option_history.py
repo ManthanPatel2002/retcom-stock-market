@@ -87,7 +87,7 @@ def test_copies_conflicts_and_impossible_rows_are_removed_and_counted() -> None:
     broken = d.tail(1).with_columns(pl.lit(-1.0).alias("low"))
     late = d.head(1).with_columns(pl.col("timestamp") + timedelta(hours=9))
     got, info = optioncheck.normalize(pl.concat([d, d, twin, broken, late]), "NIFTY", EXP)
-    assert info == {"rows": 29, "copies": 30, "bad": 2, "conflicting": 2}
+    assert info == {"rows": 29, "copies": 30, "bad": 1, "evening": 1, "conflicting": 2}
     assert got["ts"][0].tzinfo is not None and got.schema == optioncheck.SCHEMA
     with pytest.raises(ValueError, match="another expiry"):
         optioncheck.normalize(d, "NIFTY", date(2024, 3, 14))

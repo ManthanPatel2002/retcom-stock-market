@@ -32,6 +32,8 @@ STEP = {"NIFTY": 50, "BANKNIFTY": 100}
 KEY = ["ts", "strike", "kind"]
 MAX_BASIS_BP = 60.0  # median |call - put + strike - index|, in 1/100 of a percent of the index
 MIN_PARITY = 200  # minutes to compare, or the file cannot be judged
+MAX_EVENING = 0.05  # share outside normal hours: the one-hour Diwali session is about 2%
+VERSION = 2  # raise it when the rules change: refused files are then judged again
 MAX_BAD = 0.01  # share of impossible or conflicting rows
 RAW = {"timestamp", "open", "high", "low", "close", "volume", "open_interest", "symbol",
        "strike", "option_type", "expiry"}  # fmt: skip
@@ -79,17 +81,25 @@ def normalize(
         & (pl.col("strike") > 0)
         & (pl.col("volume") >= 0)
         & (pl.col("oi") >= 0)
-        & local.dt.time().is_between(OPEN, CLOSE)
         & (local.dt.date() <= expiry)
     )
     d = d.with_columns(ok.fill_null(False).alias("ok"))
     bad = int((~d["ok"]).sum())
     d = d.filter("ok").drop("ok")
+    valid = d.height
+    d = d.filter(local.dt.time().is_between(OPEN, CLOSE))
+    evening = valid - d.height
     conflict = d.select(pl.struct(KEY).is_duplicated().sum()).item()
     if conflict:  # two different prices for one minute: neither can be trusted
         d = d.filter(~pl.struct(KEY).is_duplicated())
     d = d.sort("kind", "strike", "ts").cast(SCHEMA)
-    info = {"rows": d.height, "copies": copies, "bad": bad, "conflicting": int(conflict)}
+    info = {
+        "rows": d.height,
+        "copies": copies,
+        "bad": bad,
+        "evening": evening,
+        "conflicting": int(conflict),
+    }
     return d, info
 
 
@@ -116,11 +126,13 @@ def parity(d: pl.DataFrame, spot: pl.DataFrame, step: int) -> dict[str, Any]:
 
 def verdict(info: Mapping[str, Any]) -> list[str]:
     why = []
-    total = info["rows"] + info["bad"] + info["conflicting"]
+    total = info["rows"] + info["bad"] + info["conflicting"] + info["evening"]
     if not info["rows"]:
         return ["no usable rows"]
     if (info["bad"] + info["conflicting"]) / total > MAX_BAD:
         why.append("too many impossible or conflicting rows")
+    if info["evening"] / total > MAX_EVENING:
+        why.append("too many prices outside market hours")
     p = info["parity"]
     if p["minutes"] < MIN_PARITY:
         why.append("too few minutes to compare with the index")
@@ -152,9 +164,11 @@ def check(data_dir: Path) -> dict[str, Any]:
             sha = src["files"].get(path, {}).get("sha256")
             dst = optionhist.file_for(out_root, u, exp)
             old = done.get(path)
-            if sha is None or (old and old["sha256"] == sha and (dst.exists() or old["why"])):
+            if sha is None or (
+                old and old["sha256"] == sha and (dst.exists() or old.get("rules") == VERSION)
+            ):
                 continue
-            info: dict[str, Any] = {"sha256": sha, "expiry": exp.isoformat()}
+            info: dict[str, Any] = {"sha256": sha, "rules": VERSION, "expiry": exp.isoformat()}
             try:
                 d, got = normalize(pl.read_parquet(optionhist.file_for(raw_root, u, exp)), u, exp)
                 days = d["ts"].dt.convert_time_zone(IST).dt.date()
