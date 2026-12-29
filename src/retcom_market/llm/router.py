@@ -22,7 +22,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from retcom_market.advisor import db
-from retcom_market.llm.config import LlmCfg, Role, default_cfg, get_settings
+from retcom_market.llm.config import CHAT_ROLES, LlmCfg, Role, default_cfg, get_settings
 from retcom_market.llm.errors import LlmError
 from retcom_market.llm.openrouter import (
     CatalogModel,
@@ -55,6 +55,35 @@ def parse[M: BaseModel](text_: str, output: type[M]) -> M:
         return output.model_validate(doc)
     except (ValueError, ValidationError, RecursionError):
         raise LlmError("invalid_output", 200) from None
+
+
+@dataclass(frozen=True)
+class ChatBudget:
+    """The chat's share of today's requests. ``left`` also respects the shared daily total."""
+
+    used: int
+    limit: int
+    left: int
+    resets_at: datetime
+
+
+def day_start(now: datetime) -> datetime:
+    """Provider quotas and ours run on UTC days."""
+    return now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _chat_since(s: Session, since: datetime) -> int:
+    c = db.LlmCall
+    q = select(func.count()).select_from(c).where(c.created_at >= since, c.role.in_(CHAT_ROLES))
+    return s.scalar(q) or 0
+
+
+def chat_budget(s: Session, now: datetime, cfg: LlmCfg | None = None) -> ChatBudget:
+    lim, day, c = (cfg or default_cfg()).limits, day_start(now), db.LlmCall
+    total = s.scalar(select(func.count()).select_from(c).where(c.created_at >= day)) or 0
+    used = _chat_since(s, day)
+    left = max(0, min(lim.chat_daily_requests - used, lim.daily_requests - total))
+    return ChatBudget(used, lim.chat_daily_requests, left, day + timedelta(days=1))
 
 
 class ModelRouter:
@@ -101,20 +130,22 @@ class ModelRouter:
             if status == "ok":
                 closed.add(served)
                 continue
-            if code in ("auth", "budget", "connection", "rate_limited", "bad_request"):
+            if code in ("auth", "budget", "connection", "rate_limited", "bad_request",
+                        "cancelled"):  # fmt: skip
                 continue  # says nothing about the model
             m = served or (requested[0] if requested else "")
             if m and m not in closed:
                 streak[m] = streak.get(m, 0) + 1
         return {m for m, n in streak.items() if n >= lim.unhealthy_after}
 
-    def usable(self, role: Role) -> list[str]:
-        """The role's models that exist, are free, can do JSON-schema output and are healthy."""
+    def usable(self, role: Role, *, tools: bool = False) -> list[str]:
+        """The role's models that exist, are free, can do JSON-schema output (and tool calls when
+        ``tools``) and are healthy."""
         cat, bad = self.catalog(), self.unhealthy()
         out = []
         for mid in self.cfg.roles[role].models:
             m = cat.get(mid)
-            if m is None or not m.structured or mid in bad:
+            if m is None or not m.structured or (tools and not m.tools) or mid in bad:
                 continue
             if self.cfg.openrouter.free_only and not m.free:
                 continue
@@ -138,9 +169,11 @@ class ModelRouter:
         ]
 
     # -- budget and log ----------------------------------------------------------------------
-    def _reserve(self, session_id: str | None, role: Role, models: list[str], sha: str) -> int:
+    def reserve(self, session_id: str | None, role: Role, models: list[str], sha: str) -> int:
+        """Count today's requests and log this one before it is sent. ``LlmError("budget")`` when
+        the day, the session or the chat's share is used up."""
         lim, now, c = self.cfg.limits, self.now(), db.LlmCall
-        day = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        day = day_start(now)
         with Session(self.engine) as s, s.begin():
             if s.get_bind().dialect.name == "postgresql":  # parallel agents: count, then insert
                 s.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": BUDGET_LOCK})
@@ -152,7 +185,12 @@ class ModelRouter:
                     or 0
                 )
             cap = lim.session_requests - (0 if role in SUMMARY_ROLES else lim.summary_reserve)
-            if today >= lim.daily_requests or mine >= cap:
+            chat = _chat_since(s, day) if role in CHAT_ROLES else 0
+            if (
+                today >= lim.daily_requests
+                or mine >= cap
+                or (role in CHAT_ROLES and chat >= lim.chat_daily_requests)
+            ):
                 raise LlmError("budget")
             row = c(created_at=now, session_id=session_id, role=role, requested=models,
                     prompt_sha256=sha)  # fmt: skip
@@ -160,7 +198,8 @@ class ModelRouter:
             s.flush()
             return row.id
 
-    def _record(self, call_id: int, t0: float, reply: Reply | None, err: LlmError | None) -> None:
+    def record(self, call_id: int, t0: float, reply: Reply | None, err: LlmError | None) -> None:
+        """Finish the log row of one request (``t0`` from ``time.monotonic()``)."""
         with Session(self.engine) as s, s.begin():
             row = s.get(db.LlmCall, call_id)
             if row is None:
@@ -193,7 +232,7 @@ class ModelRouter:
         n = tokens_in = tokens_out = 0
         waited = repaired = False
         while True:
-            call_id = self._reserve(session_id, role, models, sha)
+            call_id = self.reserve(session_id, role, models, sha)
             n += 1
             t0 = time.monotonic()
             reply: Reply | None = None
@@ -205,7 +244,7 @@ class ModelRouter:
                 tokens_out += reply.completion_tokens
                 value = parse(reply.text, output)
             except LlmError as e:
-                self._record(call_id, t0, reply, e)
+                self.record(call_id, t0, reply, e)
                 log.warning("llm %s failed: %s", role, e.code)
                 if isinstance(e, RateLimited) and not waited:
                     waited = True
@@ -218,7 +257,7 @@ class ModelRouter:
                     models = _demote(models, reply.model if reply else models[0])
                     continue
                 raise
-            self._record(call_id, t0, reply, None)
+            self.record(call_id, t0, reply, None)
             return Answer(value, reply.model, n, tokens_in, tokens_out)
 
     def _wait_for(self, e: RateLimited) -> float | None:

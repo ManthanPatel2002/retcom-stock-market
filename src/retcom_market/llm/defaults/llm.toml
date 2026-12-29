@@ -1,4 +1,5 @@
-# OpenRouter model routing for research sessions (change here only; no model id lives in code).
+# OpenRouter model routing for research sessions and the advisor chat (change here only; no model
+# id lives in code).
 # Free models change often [Changes often]: before a model is used, the router checks the live
 # catalogue (GET /models) and drops any model that is gone, not free, or without JSON-schema output.
 
@@ -14,15 +15,18 @@ reasoning_effort = "low"    # free models "think" first; that text counts agains
 # Free tier (docs checked 2026-12-28): 20 requests/min, 50/day (1000/day after buying 10 credits).
 session_requests = 15       # HTTP requests per research session, retries included
 summary_reserve = 4         # of those, kept for the reviewer and the advisor, which run last
-daily_requests = 45         # per UTC day, all sessions
+daily_requests = 45         # per UTC day: research and the advisor chat together
+chat_daily_requests = 25    # the chat's share, so at least 20 stay free for research
 prompt_chars = 40000        # larger prompts are refused, never cut silently
+chat_prompt_chars = 240000  # the same for one chat request (evidence of several tools)
 rate_limit_wait_s = 65      # longest wait for a per-minute limit to reset
 unhealthy_after = 3         # consecutive failures that put a model aside ...
 unhealthy_minutes = 30      # ... for this long
 
 # Each role: models in order. OpenRouter tries the next one in the same request when a model is down
 # or rate-limited. No "openrouter/free": it picked a 1.7B model that could not do the job (seen live
-# 2026-12-29). max_tokens includes the model's hidden reasoning: 4000 cut 11 of 12 answers short.
+# 2026-12-29; Nemotron answered while the others were often busy). max_tokens includes the model's
+# hidden reasoning: 4000 cut 11 of 12 answers short.
 [roles.news]
 models = ["nvidia/nemotron-3.5-super-vl:free", "prime-intellect/intellect-4:free", "z-ai/glm-5.3:free"]
 max_tokens = 12000
@@ -52,3 +56,13 @@ max_tokens = 12000
 [roles.advisor]
 models = ["particle-ai/particle-1:free", "prime-intellect/intellect-4:free", "nvidia/nemotron-3.5-super-vl:free"]
 max_tokens = 12000
+
+# The advisor chat in the app (backend): streamed answers with read-only tools.
+[roles.chat]
+models = ["nvidia/nemotron-3.5-super-vl:free", "prime-intellect/intellect-4:free", "particle-ai/particle-1:free"]
+max_tokens = 8000
+
+# One small call when the chat's rules cannot tell what a message asks for.
+[roles.chat_intent]
+models = ["nvidia/nemotron-3.5-super-vl:free", "prime-intellect/intellect-4:free", "particle-ai/particle-1:free"]
+max_tokens = 2000
