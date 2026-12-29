@@ -497,6 +497,7 @@ async def patient[T](
     call: Callable[[], Awaitable[T]],
     cache: dict[str, Any],
     sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
+    max_wait: float = MAX_WAIT_S,
 ) -> T | None:
     """Run one broker request; when the broker is busy, wait and ask again. None = gave up."""
     for wait in (*RETRY_WAITS_S, None):
@@ -505,7 +506,7 @@ async def patient[T](
         except SmartApiError as e:
             if e.kind not in BUSY:
                 raise
-            if wait is None or cache.get("waited", 0) + wait > MAX_WAIT_S:
+            if wait is None or cache.get("waited", 0) + wait > max_wait:
                 return None
             cache["waited"] = cache.get("waited", 0) + wait
             await sleep(wait)

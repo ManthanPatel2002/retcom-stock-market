@@ -27,7 +27,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, time
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -71,6 +71,7 @@ class PaperInput:
     # False when the bars are not the traded instrument (synthetic options on the index path):
     # their volume says nothing about the instrument, so the missing-volume policy applies.
     volume_known: bool = True
+    last_day: date | None = None  # contract expiry: whatever is open then is closed
 
 
 @dataclass(frozen=True)
@@ -304,6 +305,9 @@ def simulate(p: PaperInput, bars: Sequence[Bar], rules: Rules) -> PaperResult:
             local.time() >= p.flat_by or local.date() > (r.entry_at or b.ts).astimezone(IST).date()
         ):
             close_at_bar_close(b, "intraday_square_off")
+            break
+        if p.last_day is not None and local.date() >= p.last_day and p.timeframe != "intraday":
+            close_at_bar_close(b, "expiry")
             break
         if p.holding_days_max and bars_held >= p.holding_days_max and p.timeframe != "intraday":
             close_at_bar_close(b, "time_stop")

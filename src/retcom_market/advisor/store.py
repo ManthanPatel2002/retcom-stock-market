@@ -13,7 +13,7 @@ import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
@@ -877,14 +877,17 @@ def submit(
     }
 
 
+def open_recommendations(s: Session) -> list[db.Recommendation]:
+    return list(s.scalars(select(db.Recommendation).where(db.Recommendation.status.in_(OPEN))))
+
+
 def update_paper(s: Session, bars_for: Any, rules: Rules, now: datetime) -> list[dict[str, str]]:
     """Re-simulate every not-final recommendation from real bars. ``bars_for(rec) -> list[Bar]``."""
     from retcom_market.advisor.costs import Segment
     from retcom_market.advisor.paper import PaperInput, simulate
 
     changed: list[dict[str, str]] = []
-    rows = s.scalars(select(db.Recommendation).where(db.Recommendation.status.in_(OPEN))).all()
-    for r in rows:
+    for r in open_recommendations(s):
         bars = bars_for(r)
         if bars is None:
             changed.append(
@@ -906,6 +909,9 @@ def update_paper(s: Session, bars_for: Any, rules: Rules, now: datetime) -> list
             holding_days_max=int(cand["holding_days_max"]),
             impact_cost_pct=Decimal(str(cand.get("impact_cost_pct", "0.05"))),
             invalidation_rule=str(r.record["invalidation"]["rule"]),
+            last_day=date.fromisoformat(str(cand["instrument"]["expiry"]))
+            if r.segment == "options" and cand["instrument"].get("expiry")
+            else None,
         )
         res = simulate(inp, bars, rules)
         pt = s.get(db.PaperTrade, r.id) or db.PaperTrade(rec_id=r.id)

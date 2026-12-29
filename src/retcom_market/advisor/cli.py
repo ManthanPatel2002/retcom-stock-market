@@ -547,21 +547,14 @@ def cmd_status(s: Session, a: argparse.Namespace) -> int:
 
 
 # ---------- paper / perf / changes ----------
-def _bars_for_paper() -> Any:
-    hist, _, _ = _universe_hist()
-
-    def bars_for(r: db.Recommendation) -> Any:
-        if r.timeframe == "intraday" or r.segment == "options":
-            return None  # needs broker intraday/option prices
-        h = hist.get(r.symbol)
-        return h.bars if h and h.bars else None
-
-    return bars_for
-
-
 def update_paper(s: Session) -> list[dict[str, str]]:
     """Re-simulate every open paper trade on real bars (stops, targets, expiry)."""
-    return store.update_paper(s, _bars_for_paper(), default_rules(), now_utc())
+    from retcom_market.advisor import paperbars
+
+    now = now_utc()
+    recs = store.open_recommendations(s)
+    look = paperbars.bars_for(recs, now, lambda: _universe_hist()[0])
+    return store.update_paper(s, look, default_rules(), now)
 
 
 def cmd_paper(s: Session, a: argparse.Namespace) -> int:

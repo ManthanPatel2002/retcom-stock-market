@@ -7,6 +7,7 @@ records the source, so a report can say where its numbers came from."""
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -18,7 +19,10 @@ from retcom_market.advisor.data import market as mk
 from retcom_market.advisor.indicators import Bar
 from retcom_market.advisor.settings import get_settings
 
+log = logging.getLogger("retcom.advisor.datasvc")
 TTL_S = 4 * 3600
+FALLBACK_TTL_S = 30 * 60  # data from the second source: try the first one again soon
+MIN_FILLED = 0.8  # share of symbols that must have bars, or the download counts as failed
 ANGEL_KINDS = frozenset({"universe", "index"})
 
 
@@ -85,6 +89,10 @@ def _load(raw: dict[str, Any]) -> dict[str, mk.History]:
     return out
 
 
+def filled(hist: Mapping[str, mk.History]) -> float:
+    return sum(bool(h.bars) for h in hist.values()) / len(hist) if hist else 0.0
+
+
 def histories(
     kind: str, tickers: Mapping[str, str], period: str = "2y", fetcher: Any | None = None
 ) -> tuple[dict[str, mk.History], datetime]:
@@ -94,14 +102,28 @@ def histories(
         source = "angel" if fetcher is not None else "yahoo"
         fetcher = fetcher or mk.YahooDaily()
     p = _cache_path(kind)
-    if p.exists() and time.time() - p.stat().st_mtime < TTL_S:
+    if p.exists() and (age := time.time() - p.stat().st_mtime) < TTL_S:
         raw = json.loads(p.read_text())
-        if set(raw["data"]) == set(tickers) and raw.get("source", "yahoo") == source:
-            return _load(raw["data"]), datetime.fromisoformat(raw["fetched_at"])
+        same = raw.get("source", "yahoo") == source
+        second = raw.get("fallback_for") == source and age < FALLBACK_TTL_S
+        if set(raw["data"]) == set(tickers) and (same or second):
+            old = _load(raw["data"])
+            if filled(old) >= MIN_FILLED:
+                return old, datetime.fromisoformat(raw["fetched_at"])
     fetched = datetime.now(UTC)
     hist = fetcher.histories(tickers, period=period)
+    extra: dict[str, str] = {}
+    if source == "angel" and filled(hist) < MIN_FILLED:  # broker busy: never mix two sources
+        other = mk.YahooDaily().histories(tickers, period=period)
+        if filled(other) > filled(hist):
+            log.warning("%s: broker gave %.0f%%, using yahoo", kind, filled(hist) * 100)
+            hist, source, extra = other, "yahoo", {"fallback_for": "angel"}
+    if filled(hist) < MIN_FILLED:
+        return hist, fetched  # a failed download is not kept: the next run asks again
     p.write_text(
-        json.dumps({"fetched_at": fetched.isoformat(), "source": source, "data": _dump(hist)})
+        json.dumps(
+            {"fetched_at": fetched.isoformat(), "source": source, **extra, "data": _dump(hist)}
+        )
     )
     return hist, fetched
 
