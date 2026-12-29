@@ -3,6 +3,7 @@ new versions waiting for the user, and whether the daily jobs ran. Read-only."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime, time, timedelta
 from decimal import Decimal
@@ -133,6 +134,12 @@ def _version(v: db.StrategyVersion, p: Mapping[str, Any] | None) -> dict[str, An
     }
 
 
+def _blind(notes: str | None) -> int:
+    """Strategies that got no prices in a scan, from the run's note."""
+    m = re.search(r"(\d+) without data", notes or "")
+    return int(m.group(1)) if m else 0
+
+
 def daily_loop(s: Session, now: datetime) -> dict[str, Any]:
     """When the unattended jobs last ran, so a silent failure is visible."""
     scans = {}
@@ -151,6 +158,7 @@ def daily_loop(s: Session, now: datetime) -> dict[str, Any]:
             "at": r.started_at.isoformat() if r else None,
             "ideas": ideas,
             "taken": taken,
+            "without_data": _blind(r.notes if r else ""),
         }
     c = mdb.ChainSnapshot
     midnight = datetime.combine(now.astimezone(IST).date(), time(0), IST)

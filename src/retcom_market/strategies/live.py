@@ -17,10 +17,11 @@ import contextlib
 import io
 import logging
 from argparse import Namespace
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 from sqlalchemy import select
@@ -36,6 +37,7 @@ from retcom_market.advisor.risk import load_risk_config
 from retcom_market.advisor.rules import load_rules
 from retcom_market.md import bulk
 from retcom_market.md import db as mdb
+from retcom_market.md.smartapi import SmartApiError
 from retcom_market.strategies import factors as fx
 from retcom_market.strategies import synth
 from retcom_market.strategies.base import Context, Signal, Strategy, check_params
@@ -486,6 +488,30 @@ def daily_context(data: Dataset, strat: Strategy, today: date) -> Context:
     )
 
 
+RETRY_WAITS_S = (10, 20, 40, 60)  # the broker throttles price requests in market hours
+MAX_WAIT_S = 480  # for one whole scan: after that a missing symbol is left out, and counted
+BUSY = frozenset({"rate_limited", "timeout", "http_403", "http_429", "http_502", "http_503"})
+
+
+async def patient[T](
+    call: Callable[[], Awaitable[T]],
+    cache: dict[str, Any],
+    sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
+) -> T | None:
+    """Run one broker request; when the broker is busy, wait and ask again. None = gave up."""
+    for wait in (*RETRY_WAITS_S, None):
+        try:
+            return await call()
+        except SmartApiError as e:
+            if e.kind not in BUSY:
+                raise
+            if wait is None or cache.get("waited", 0) + wait > MAX_WAIT_S:
+                return None
+            cache["waited"] = cache.get("waited", 0) + wait
+            await sleep(wait)
+    return None
+
+
 async def intraday_inputs(
     client: Any,
     engine: Engine,
@@ -511,7 +537,10 @@ async def intraday_inputs(
     for ex, pairs in by_ex.items():
         for i in range(0, len(pairs), QUOTE_BATCH):
             chunk = pairs[i : i + QUOTE_BATCH]
-            qs = await client.quotes("FULL", {ex: [t for _, t in chunk]})
+            want = {ex: [t for _, t in chunk]}
+            qs = await patient(partial(client.quotes, "FULL", want), cache)
+            if qs is None:
+                raise SmartApiError("rate_limited")  # without opening prices there is no scan
             tok2name = {t: n for n, t in chunk}
             for q in qs:
                 if q.open and q.open > 0 and q.symbolToken in tok2name:
@@ -523,7 +552,11 @@ async def intraday_inputs(
         if j is None:
             continue
         if n not in raw:
-            cs = await client.candles(j.exchange, j.token, "ONE_MINUTE", start, upto)
+            ask = partial(client.candles, j.exchange, j.token, "ONE_MINUTE", start, upto)
+            cs = await patient(ask, cache)
+            if cs is None:
+                cache.setdefault("missing", set()).add(n)
+                continue
             raw[n] = [Bar(c.ts, c.open, c.high, c.low, c.close, int(c.volume)) for c in cs]
         minutes[n] = [b for b in raw[n] if b.ts < decide]
     return opens, minutes

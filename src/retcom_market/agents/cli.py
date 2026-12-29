@@ -233,7 +233,11 @@ def run_code_only(
 
         rv = review.review(s, now, apply=True)  # Gate 6 scores + drift suspensions (logged)
         reviewed = [x for x in rv["items"] if x.get("action") or x.get("gate6")]
-    store.finish_run(s, rid, "ok", f"code-only {when}: {len(sub['published'])} published")
+    blind = sum(
+        str(x.get("skipped", "")).startswith("data:") for sc in scans for x in sc["strategies"]
+    )
+    note = f"code-only {when}: {len(sub['published'])} published, {blind} without data"
+    store.finish_run(s, rid, "ok", note)
     return {
         "run_id": rid,
         "when": when,

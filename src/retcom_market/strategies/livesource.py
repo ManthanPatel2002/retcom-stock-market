@@ -22,7 +22,7 @@ def live_context(
 ) -> tuple[Any, dict[str, Any]]:
     from zoneinfo import ZoneInfo
 
-    from retcom_market.md.__main__ import _client
+    from retcom_market.md.__main__ import _client, _redis
     from retcom_market.md.settings import get_settings
     from retcom_market.strategies import live
 
@@ -51,13 +51,16 @@ def live_context(
         return out[:25]
 
     async def fetch() -> Any:
-        c = _client(get_settings())
+        # Redis limiter: one request budget with the live feed and the other jobs (ratelimit.py).
+        redis = _redis(get_settings())
+        c = _client(get_settings(), redis)
         try:
             await c.login()
             names = ["NIFTY"] if strat.style == "options_intraday" else list(data.daily)
             return await live.intraday_inputs(c, eng, names, today, decide, want, cache)
         finally:
             await c.close()
+            await redis.aclose()
 
     opens, minutes = live.run_async(fetch())
     news = (

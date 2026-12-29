@@ -366,7 +366,7 @@ def paper_scan(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:
     with Session(ctx.engine) as s:
         ideas = s.scalar(select(func.count()).where(c.run_id == run.id)) or 0
         taken = s.scalar(select(func.count()).where(rec.run_id == run.id)) or 0
-    return {"when": p.when, "run_id": run.id, "ideas": ideas, "taken": taken}
+    return {"when": p.when, "run_id": run.id, "ideas": ideas, "taken": taken, "note": run.notes}
 
 
 def improve_week(ctx: Ctx, raw: dict[str, Any]) -> dict[str, Any]:

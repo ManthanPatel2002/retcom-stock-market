@@ -79,6 +79,7 @@ class LiveSource:
             "fundamentals_symbols": len(ctx.fundamentals),
             "symbols": len(ctx.bars),
             "mixed_price_scale": self.mixed_scale,
+            "no_minute_data": sorted(self._live.get("missing", ())),
             "synthetic_options": "options" in strat.needs,
         }
         return SourceResult(

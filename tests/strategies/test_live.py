@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -137,3 +139,32 @@ def test_adoption_needs_positive_oos_with_enough_trades() -> None:
     assert not live.adoptable({"trades": 40, "expectancy_r": -0.01})
     assert not live.adoptable({"trades": 12, "expectancy_r": 0.5})
     assert not live.adoptable({"trades": 40, "expectancy_r": None})
+
+
+def test_a_busy_broker_is_asked_again_and_then_left_out() -> None:
+    from retcom_market.md.smartapi import SmartApiError
+
+    slept: list[float] = []
+
+    async def sleep(s: float) -> None:
+        slept.append(s)
+
+    def broker(fails: int, kind: str = "rate_limited") -> Any:
+        left = [fails]
+
+        async def call() -> str:
+            if left[0]:
+                left[0] -= 1
+                raise SmartApiError(kind)
+            return "ok"
+
+        return call
+
+    cache: dict[str, Any] = {}
+    assert asyncio.run(live.patient(broker(2), cache, sleep)) == "ok" and slept == [10, 20]
+    assert asyncio.run(live.patient(broker(9), {}, sleep)) is None
+    n = len(slept)
+    assert asyncio.run(live.patient(broker(1), {"waited": 475}, sleep)) is None
+    assert len(slept) == n  # the scan's waiting time is used up
+    with pytest.raises(SmartApiError):
+        asyncio.run(live.patient(broker(1, "api_AB1010"), {}, sleep))
