@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal as D
 from typing import Any
@@ -65,6 +66,26 @@ def test_technical_insufficient_and_rejected_data() -> None:
     early = Request(req.instrument, req.horizon, bs[-5].ts, req.last_session)  # bars in the future
     r = technical.run(early, series(bs), CFG)
     assert r.status == "insufficient_data" and "after the decision time" in r.missing_data[0]
+
+
+@pytest.mark.parametrize("factor", ["20", "2"])
+def test_technical_rejects_history_with_an_unadjusted_split(factor: str) -> None:
+    """Seen live 2026-12-28: BOSCHLTD (1/20) stored half-adjusted; ATR made the stop negative."""
+    f = D(factor)
+    bs = bars(300)
+    old = [replace(b, open=b.open * f, high=b.high * f, low=b.low * f, close=b.close * f)
+           for b in bs[:-7]]  # fmt: skip
+    mixed = (*old, *bs[-7:])
+    r = technical.run(request(mixed), series(mixed), CFG)
+    assert r.status == "insufficient_data" and "not adjusted" in r.missing_data[0]
+    assert technical.run(request(bs), series(bs), CFG).status != "insufficient_data"
+
+
+def test_technical_drops_a_stop_below_zero() -> None:
+    bs = [replace(b, high=b.close * 3, low=b.close * D("0.01")) for b in bars(300)]
+    r = technical.run(request(tuple(bs)), series(tuple(bs)), CFG)
+    assert all(x.price > 0 for x in r.levels)
+    assert any("ATR stop" in m for m in r.missing_data)
 
 
 def test_technical_stale_bars_give_no_view_and_no_levels() -> None:

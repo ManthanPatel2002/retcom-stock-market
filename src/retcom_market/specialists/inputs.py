@@ -19,6 +19,9 @@ from retcom_market.advisor.options import Chain
 
 IST = ZoneInfo("Asia/Kolkata")
 Horizon = Literal["intraday", "swing", "long_term"]
+# One session outside these ratios is a scale change (1:1 bonus = 0.5), not a normal move.
+JUMP_LOOKBACK = 260
+JUMP_DOWN, JUMP_UP = Decimal("0.6"), Decimal("1.7")
 
 
 @dataclass(frozen=True)
@@ -87,14 +90,26 @@ def session_day(b: Bar) -> date:
 
 
 def bar_problems(bars: Sequence[Bar], now: datetime) -> list[str]:
-    """Order, duplicates and future timestamps. (Bar itself checks OHLC and timezone.)"""
+    """Order, duplicates, future timestamps, unadjusted splits. (Bar checks OHLC and timezone.)"""
     out: list[str] = []
     days = [session_day(b) for b in bars]
     if any(b.ts > now for b in bars):
         out.append("bars dated after the decision time")
     if any(d2 <= d1 for d1, d2 in pairwise(days)):
         out.append("bars not in strictly increasing session order")
+    jump = unadjusted_jump(bars)
+    if jump is not None:
+        out.append(f"price scale changes on {jump}: a split or bonus is not adjusted")
     return out
+
+
+def unadjusted_jump(bars: Sequence[Bar]) -> date | None:
+    """The latest session (within ``JUMP_LOOKBACK``) that opened and closed at a new price scale:
+    older bars were stored before a split or bonus, so averages and ATR over it are meaningless."""
+    for prev, b in reversed(list(pairwise(bars[-JUMP_LOOKBACK:]))):
+        if all(x < JUMP_DOWN * prev.close or x > JUMP_UP * prev.close for x in (b.open, b.close)):
+            return session_day(b)
+    return None
 
 
 def bars_age(

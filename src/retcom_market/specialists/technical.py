@@ -166,7 +166,10 @@ def run(
             "INR",
             {"close": str(close), "atr14": str(q(atr))},
         )
-        lv.append(Level(kind="stop", price=st, basis="stop_atr", note="ATR method"))
+        if st > 0:
+            lv.append(Level(kind="stop", price=st, basis="stop_atr", note="ATR method"))
+        else:
+            missing.append("ATR stop: the range is larger than the price")
         if sup is not None:
             ss = levels.structure_stop(sup, atr, tc.structure_buffer_atr, tc.tick)
             b.calc(
@@ -177,7 +180,8 @@ def run(
                 "INR",
                 {"support": str(sup), "atr14": str(q(atr))},
             )
-            lv.append(Level(kind="stop", price=ss, basis="stop_structure", note="structure"))
+            if ss > 0:
+                lv.append(Level(kind="stop", price=ss, basis="stop_structure", note="structure"))
 
     bias, strength, hyps = Bias.NEUTRAL, Decimal(0), []
     lo, hi = tc.rsi_bull_band
