@@ -18,14 +18,15 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from retcom_market.advisor import db
-from retcom_market.llm.config import default_cfg, load
+from retcom_market.llm.config import LimitsCfg, default_cfg, load
 from retcom_market.llm.errors import LlmError
 from retcom_market.llm.openrouter import OpenRouter, strict_schema
-from retcom_market.llm.router import ModelRouter, parse
+from retcom_market.llm.router import ModelRouter, chat_budget, parse
 
 KEY = "sk-or-test-SECRET-123"
 T0 = datetime(2026, 12, 28, 6, 0, tzinfo=UTC)
-GLM, INT, AUTO = "z-ai/glm-5.3:free", "prime-intellect/intellect-4:free", "openrouter/free"
+GLM, INT = "z-ai/glm-5.3:free", "prime-intellect/intellect-4:free"
+NEM = "nvidia/nemotron-3.5-super-vl:free"
 
 
 class Item(BaseModel):
@@ -64,7 +65,7 @@ def engine(tmp_path: Path) -> Engine:
 class Net:
     def __init__(self, *replies: httpx.Response | Exception, models: list[Any] | None = None):
         self.replies = list(replies)
-        self.models = [model(GLM), model(INT), model(AUTO)] if models is None else models
+        self.models = [model(GLM), model(INT), model(NEM)] if models is None else models
         self.sent: list[dict[str, Any]] = []
         self.auth: list[str | None] = []
 
@@ -101,7 +102,7 @@ def test_routes_by_role_with_strict_schema_and_logs_usage(engine: Engine) -> Non
     a = r.ask("news", "sys", "user", Out, session_id="s1")
     assert (a.model, a.requests, a.value.items[0].strength) == (GLM, 1, Decimal("0.6"))
     body = net.sent[0]
-    assert body["models"] == [GLM, INT, AUTO] and body["provider"]["require_parameters"] is True
+    assert body["models"] == [GLM, INT, NEM] and body["provider"]["require_parameters"] is True
     assert body["response_format"]["json_schema"]["strict"] is True
     assert net.auth == [f"Bearer {KEY}"]
     (c,) = calls(engine)
@@ -110,12 +111,12 @@ def test_routes_by_role_with_strict_schema_and_logs_usage(engine: Engine) -> Non
 
 
 def test_only_available_free_structured_models_are_requested(engine: Engine) -> None:
-    net = Net(reply(GOOD, AUTO), models=[model(GLM, "0.000001"), model(INT, params=("tools",)),
-                                         model(AUTO)])  # fmt: skip
+    net = Net(reply(GOOD, NEM), models=[model(GLM, "0.000001"), model(INT, params=("tools",)),
+                                         model(NEM)])  # fmt: skip
     r, _ = make(engine, net)
-    assert r.usable("news") == [AUTO]
+    assert r.usable("news") == [NEM]
     r.ask("news", "s", "u", Out)
-    assert net.sent[0]["models"] == [AUTO]
+    assert net.sent[0]["models"] == [NEM]
     none, _ = make(engine, Net(models=[]))
     with pytest.raises(LlmError) as e:
         none.ask("news", "s", "u", Out)
@@ -126,7 +127,7 @@ def test_invalid_json_is_retried_once_with_another_first_model(engine: Engine) -
     net = Net(reply("not json"), reply(f"```json\n{GOOD}\n```", INT))
     r, _ = make(engine, net)
     assert r.ask("news", "s", "u", Out).requests == 2
-    assert net.sent[1]["models"] == [INT, AUTO, GLM]
+    assert net.sent[1]["models"] == [INT, NEM, GLM]
     bad = '{"note": "ok", "items": [], "extra": 1}'
     r2, _ = make(engine, Net(reply(bad), reply(bad)))
     with pytest.raises(LlmError) as e:
@@ -192,12 +193,59 @@ def test_session_and_daily_budgets_count_failures(engine: Engine) -> None:
     assert e.value.code == "budget" and len(calls(engine)) == 3
 
 
+def test_chat_and_research_share_the_day_but_chat_has_its_own_cap(engine: Engine) -> None:
+    r, _ = make(engine, Net(), chat_daily_requests=2, daily_requests=4)
+    cfg = r.cfg
+    r.reserve(None, "chat", [GLM], "x")
+    r.reserve(None, "chat_intent", [GLM], "x")
+    with pytest.raises(LlmError) as e:  # the chat's share is used up ...
+        r.reserve(None, "chat", [GLM], "x")
+    assert e.value.code == "budget"
+    r.reserve("s", "news", [GLM], "x")  # ... research still has room
+    with Session(engine) as s:
+        b = chat_budget(s, T0, cfg)
+        assert (b.used, b.limit, b.left) == (2, 2, 0)
+        assert b.resets_at == datetime(2026, 12, 29, tzinfo=UTC)
+        assert chat_budget(s, T0 + timedelta(days=1), cfg).left == 2
+    r.reserve("s", "news", [GLM], "x")
+    with pytest.raises(LlmError):
+        r.reserve("s2", "news", [GLM], "x")
+
+
+def test_research_use_reduces_what_the_chat_has_left(engine: Engine) -> None:
+    r, _ = make(engine, Net(), chat_daily_requests=3, daily_requests=4)
+    for _ in range(3):
+        r.reserve("s", "news", [GLM], "x")
+    with Session(engine) as s:
+        b = chat_budget(s, T0, r.cfg)
+    assert (b.used, b.left) == (0, 1)
+
+
+def test_chat_share_above_the_total_is_refused() -> None:
+    lim = default_cfg().limits.model_dump()
+    with pytest.raises(ValidationError):
+        LimitsCfg.model_validate({**lim, "chat_daily_requests": lim["daily_requests"] + 1})
+
+
+def test_tool_roles_skip_models_without_tool_calls(engine: Engine) -> None:
+    both = ("structured_outputs", "tools")
+    r, _ = make(engine, Net(models=[model(GLM), model(INT, params=both)]))
+    assert INT in r.usable("chat", tools=True) and GLM not in r.usable("chat", tools=True)
+
+
+def test_stopped_answers_do_not_count_against_a_model(engine: Engine) -> None:
+    r, _ = make(engine, Net())
+    for _ in range(3):
+        r.record(r.reserve(None, "chat", [GLM], "x"), 0.0, None, LlmError("cancelled"))
+    assert r.unhealthy() == set()
+
+
 def test_a_model_that_keeps_failing_is_put_aside(engine: Engine) -> None:
     r, _ = make(engine, Net(*[httpx.Response(503, json={})] * 3))
     for _ in range(3):
         with pytest.raises(LlmError):
             r.ask("news", "s", "u", Out)
-    assert r.unhealthy() == {GLM} and r.usable("news") == [INT, AUTO]
+    assert r.unhealthy() == {GLM} and r.usable("news") == [INT, NEM]
 
 
 def test_oversized_prompt_is_refused(engine: Engine) -> None:
@@ -241,9 +289,10 @@ def test_parse_refuses_out_of_range_values() -> None:
 def test_config_has_every_role_and_only_free_models(tmp_path: Path) -> None:
     cfg = default_cfg()
     assert set(cfg.roles) == {"news", "fundamental", "technical", "fundtech", "options",
-                              "reviewer", "advisor"}  # fmt: skip
-    for rc in cfg.roles.values():
-        assert all(m.endswith((":free", "/free")) for m in rc.models)
+                              "reviewer", "advisor", "chat", "chat_intent"}  # fmt: skip
+    for rc in cfg.roles.values():  # named models only: "openrouter/free" picks any model at random
+        assert all(m.endswith(":free") for m in rc.models) and len(rc.models) >= 2
+    assert cfg.limits.chat_daily_requests < cfg.limits.daily_requests
     p = tmp_path / "x.toml"
     p.write_text("[openrouter]\nbase_url='http://insecure'\n")
     with pytest.raises(ValidationError):

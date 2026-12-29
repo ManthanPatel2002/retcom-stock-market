@@ -1,5 +1,6 @@
-"""Thin OpenRouter HTTP client: the model catalogue and one chat completion with JSON-schema
-output. No retries, no routing, no storage here (``router.py`` does those).
+"""Thin OpenRouter HTTP client: the model catalogue, one chat completion with JSON-schema output
+(research) and one streamed completion (the advisor chat). No retries, no routing, no storage here
+(``router.py`` does those).
 
 OpenRouter can answer HTTP 200 with an ``error`` in the body, so every body is checked. Errors
 become ``LlmError`` codes; response bodies and the key are never logged or put in messages."""
@@ -8,10 +9,10 @@ from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, NoReturn
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
@@ -83,7 +84,8 @@ def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
     raw = model.model_json_schema()
     defs = raw.pop("$defs", {})
     drop = {"title", "default", "minLength", "maxLength", "pattern", "minItems", "maxItems",
-            "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "format"}  # fmt: skip
+            "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "format", "multipleOf",
+            "uniqueItems", "examples"}  # fmt: skip
 
     def walk(x: Any, depth: int = 0) -> Any:
         if depth > 30:
@@ -130,26 +132,80 @@ def _int(v: str | None) -> int | None:
         return None
 
 
-def _raise_for(status: int, headers: httpx.Headers) -> None:
+def raise_for(status: int, headers: httpx.Headers) -> NoReturn:
     if status == 429:
         raise RateLimited(_int(headers.get("X-RateLimit-Reset")), _int(headers.get("Retry-After")))
     raise LlmError(_code_for(status), status)
 
 
-def _error_status(err: Any) -> int:
+def error_status(err: Any) -> int:
     code = err.get("code") if isinstance(err, dict) else None
     return code if isinstance(code, int) and 400 <= code <= 599 else 502
 
 
 class OpenRouter:
     def __init__(
-        self, cfg: ProviderCfg, key: SecretStr | None, transport: httpx.BaseTransport | None = None
+        self,
+        cfg: ProviderCfg,
+        key: SecretStr | None,
+        transport: httpx.BaseTransport | None = None,
+        async_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._cfg, self._key, self._transport = cfg, key, transport
+        self._async_transport = async_transport
 
     @property
     def configured(self) -> bool:
         return self._key is not None and bool(self._key.get_secret_value().strip())
+
+    def _auth(self) -> dict[str, str]:
+        if self._key is None or not self.configured:
+            raise LlmError("not_configured")
+        return {"Authorization": f"Bearer {self._key.get_secret_value().strip()}"}
+
+    def _provider_prefs(self) -> dict[str, Any]:
+        return {"require_parameters": True, "data_collection": self._cfg.data_collection}
+
+    async def stream(self, body: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
+        """The JSON chunks of one streamed chat completion (``models``, ``messages``, ... in
+        ``body``). An error before or inside the stream raises ``LlmError``; closing the iterator
+        closes the connection, which stops the model."""
+        headers = self._auth()
+        payload = {**body, "stream": True, "provider": self._provider_prefs()}
+        size = 0
+        try:
+            async with (
+                httpx.AsyncClient(
+                    timeout=httpx.Timeout(self._cfg.timeout_s, connect=10),
+                    transport=self._async_transport,
+                    follow_redirects=False,  # the key must never follow a redirect
+                ) as c,
+                c.stream(
+                    "POST", f"{self._cfg.base_url}/chat/completions", json=payload, headers=headers
+                ) as r,
+            ):
+                if r.status_code != 200:
+                    raise_for(r.status_code, r.headers)
+                async for line in r.aiter_lines():
+                    size += len(line)
+                    if size > MAX_BODY:
+                        raise LlmError("provider_error", r.status_code)
+                    data = line.removeprefix("data:").strip()
+                    if not line.startswith("data:") or data == "[DONE]":
+                        continue  # comments (": OPENROUTER PROCESSING") and blank lines
+                    try:
+                        chunk = json.loads(data)
+                    except ValueError:
+                        raise LlmError("provider_error", r.status_code) from None
+                    if not isinstance(chunk, dict):
+                        raise LlmError("provider_error", r.status_code)
+                    if chunk.get("error") is not None:
+                        raise_for(error_status(chunk["error"]), r.headers)
+                    yield chunk
+        except httpx.TimeoutException:
+            raise LlmError("timeout") from None
+        except httpx.HTTPError:
+            raise LlmError("connection") from None
 
     def _client(self) -> httpx.Client:
         return httpx.Client(
@@ -181,7 +237,7 @@ class OpenRouter:
         with self._client() as c:
             r = self._send(c.build_request("GET", f"{self._cfg.base_url}/models"), c, MAX_CATALOG)
         if r.status_code != 200:
-            _raise_for(r.status_code, r.headers)
+            raise_for(r.status_code, r.headers)
         try:
             rows = r.json()["data"]
         except (ValueError, KeyError, TypeError):
@@ -213,8 +269,7 @@ class OpenRouter:
         schema: dict[str, Any],
         max_tokens: int,
     ) -> Reply:
-        if self._key is None or not self.configured:
-            raise LlmError("not_configured")
+        headers = self._auth()
         body = {
             "models": list(models),
             "messages": [
@@ -228,32 +283,29 @@ class OpenRouter:
                 "type": "json_schema",
                 "json_schema": {"name": schema_name, "strict": True, "schema": schema},
             },
-            "provider": {
-                "require_parameters": True,
-                "data_collection": self._cfg.data_collection,
-            },
+            "provider": self._provider_prefs(),
         }
         with self._client() as c:
             req = c.build_request(
                 "POST",
                 f"{self._cfg.base_url}/chat/completions",
                 json=body,
-                headers={"Authorization": f"Bearer {self._key.get_secret_value().strip()}"},
+                headers=headers,
             )
             r = self._send(req, c, MAX_BODY)
         if r.status_code != 200:
-            _raise_for(r.status_code, r.headers)
+            raise_for(r.status_code, r.headers)
         try:
             b = _Body.model_validate(json.loads(r.content))
         except (ValueError, ValidationError):
             raise LlmError("provider_error", r.status_code) from None
         if b.error is not None:
-            _raise_for(_error_status(b.error), r.headers)
+            raise_for(error_status(b.error), r.headers)
         if not b.choices:
             raise LlmError("provider_error", r.status_code)
         ch = b.choices[0]
         if ch.error is not None or ch.finish_reason == "error":
-            _raise_for(_error_status(ch.error), r.headers)
+            raise_for(error_status(ch.error), r.headers)
         return Reply(
             text=ch.message.content or "",
             model=b.model[:100],

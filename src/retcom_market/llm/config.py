@@ -7,14 +7,16 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DEFAULTS = Path(__file__).resolve().parent / "defaults" / "llm.toml"
 Role = Literal[
-    "news", "fundamental", "technical", "fundtech", "options", "reviewer", "advisor"
+    "news", "fundamental", "technical", "fundtech", "options", "reviewer", "advisor",
+    "chat", "chat_intent",
 ]  # fmt: skip
+CHAT_ROLES: frozenset[Role] = frozenset({"chat", "chat_intent"})  # the advisor chat (backend)
 ModelId = Annotated[str, Field(pattern=r"^~?[a-z0-9_.\-]+/[A-Za-z0-9_.\-]+(:[a-z]+)?$")]
 
 
@@ -33,14 +35,22 @@ class ProviderCfg(_Strict):
 class LimitsCfg(_Strict):
     session_requests: Annotated[int, Field(ge=1, le=200)]
     daily_requests: Annotated[int, Field(ge=1, le=5000)]
+    chat_daily_requests: Annotated[int, Field(ge=0, le=5000)]
     prompt_chars: Annotated[int, Field(ge=1000, le=400_000)]
+    chat_prompt_chars: Annotated[int, Field(ge=1000, le=1_000_000)]
     rate_limit_wait_s: Annotated[int, Field(ge=0, le=300)]
     unhealthy_after: Annotated[int, Field(ge=1, le=20)]
     unhealthy_minutes: Annotated[int, Field(ge=1, le=1440)]
 
+    @model_validator(mode="after")
+    def _chat_inside_total(self) -> LimitsCfg:
+        if self.chat_daily_requests > self.daily_requests:
+            raise ValueError("chat_daily_requests cannot be above daily_requests")
+        return self
+
 
 class RoleCfg(_Strict):
-    models: Annotated[tuple[ModelId, ...], Field(min_length=1, max_length=5)]
+    models: Annotated[tuple[ModelId, ...], Field(min_length=1, max_length=3)]
     max_tokens: Annotated[int, Field(ge=256, le=32000)]
 
 

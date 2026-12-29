@@ -1,4 +1,5 @@
-# OpenRouter model routing for research sessions (change here only; no model id lives in code).
+# OpenRouter model routing for research sessions and the advisor chat (change here only; no model
+# id lives in code).
 # Free models change often [Changes often]: before a model is used, the router checks the live
 # catalogue (GET /models) and drops any model that is gone, not free, or without JSON-schema output.
 
@@ -12,40 +13,54 @@ data_collection = "allow"   # free providers may store prompts: only public mark
 [limits]
 # Free tier (docs checked 2026-12-28): 20 requests/min, 50/day (1000/day after buying 10 credits).
 session_requests = 15       # HTTP requests per research session, retries included
-daily_requests = 45         # per UTC day, all sessions
+daily_requests = 45         # per UTC day: research and the advisor chat together
+chat_daily_requests = 25    # the chat's share, so at least 20 stay free for research
 prompt_chars = 40000        # larger prompts are refused, never cut silently
+chat_prompt_chars = 240000  # the same for one chat request (evidence of several tools)
 rate_limit_wait_s = 65      # longest wait for a per-minute limit to reset
 unhealthy_after = 3         # consecutive failures that put a model aside ...
 unhealthy_minutes = 30      # ... for this long
 
 # Each role: models in order (primary, secondary, last resort). OpenRouter tries the next one in
-# the same request when a model is down or rate-limited.
+# the same request when a model is down or rate-limited. Named models only: "openrouter/free" picks
+# any free model at random (a 1.7B model once answered as the reviewer). Checked 2026-12-29:
+# Nemotron answered with tools and citations while the other three were often busy upstream (429).
 [roles.news]
-models = ["z-ai/glm-5.3:free", "prime-intellect/intellect-4:free", "openrouter/free"]
+models = ["z-ai/glm-5.3:free", "prime-intellect/intellect-4:free", "nvidia/nemotron-3.5-super-vl:free"]
 max_tokens = 4000
 
 [roles.fundamental]
-models = ["prime-intellect/intellect-4:free", "z-ai/glm-5.3:free", "openrouter/free"]
+models = ["prime-intellect/intellect-4:free", "z-ai/glm-5.3:free", "nvidia/nemotron-3.5-super-vl:free"]
 max_tokens = 4000
 
 [roles.technical]
-models = ["z-ai/glm-5.3:free", "particle-ai/particle-1:free", "openrouter/free"]
+models = ["z-ai/glm-5.3:free", "particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free"]
 max_tokens = 4000
 
 [roles.fundtech]
-models = ["prime-intellect/intellect-4:free", "particle-ai/particle-1:free", "openrouter/free"]
+models = ["prime-intellect/intellect-4:free", "particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free"]
 max_tokens = 4000
 
 [roles.options]
-models = ["z-ai/glm-5.3:free", "prime-intellect/intellect-4:free", "openrouter/free"]
+models = ["z-ai/glm-5.3:free", "prime-intellect/intellect-4:free", "nvidia/nemotron-3.5-super-vl:free"]
 max_tokens = 4000
 
 # Reads finished backtests and paper results; explains, never decides.
 [roles.reviewer]
-models = ["prime-intellect/intellect-4:free", "z-ai/glm-5.3:free", "openrouter/free"]
+models = ["prime-intellect/intellect-4:free", "z-ai/glm-5.3:free", "nvidia/nemotron-3.5-super-vl:free"]
 max_tokens = 3000
 
 # The Financial Advisor's written summary of the session.
 [roles.advisor]
-models = ["z-ai/glm-5.3:free", "prime-intellect/intellect-4:free", "openrouter/free"]
+models = ["z-ai/glm-5.3:free", "prime-intellect/intellect-4:free", "nvidia/nemotron-3.5-super-vl:free"]
 max_tokens = 3000
+
+# The advisor chat in the app (backend): streamed answers with read-only tools.
+[roles.chat]
+models = ["nvidia/nemotron-3.5-super-vl:free", "prime-intellect/intellect-4:free", "particle-ai/particle-1:free"]
+max_tokens = 8000
+
+# One small call when the chat's rules cannot tell what a message asks for.
+[roles.chat_intent]
+models = ["nvidia/nemotron-3.5-super-vl:free", "prime-intellect/intellect-4:free", "particle-ai/particle-1:free"]
+max_tokens = 2000

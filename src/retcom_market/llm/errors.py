@@ -16,6 +16,7 @@ Code = Literal[
     "bad_request",
     "invalid_output",
     "prompt_too_large",
+    "cancelled",  # the reader went away before the answer was complete
 ]
 # Worth another try later; everything else fails the same way again.
 TRANSIENT: frozenset[Code] = frozenset(
@@ -33,6 +34,7 @@ TEXT: dict[Code, str] = {
     "bad_request": "OpenRouter refused the request",
     "invalid_output": "the model's answer did not match the required format",
     "prompt_too_large": "the evidence is larger than the prompt limit",
+    "cancelled": "the request was stopped",
 }
 
 
