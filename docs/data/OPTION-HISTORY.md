@@ -6,7 +6,7 @@ Status: built and loaded 2026-12-29. Knowledge used: `news/sources-india.md` §3
 | Source | Covers | Folder (never committed) | Bid/ask |
 |---|---|---|---|
 | Our recorder (`retcom-md`) | NIFTY + BANKNIFTY full chain, every minute, from 2026-12-29 | DB `md.chain_snapshots` | yes |
-| Hugging Face `thetrademarkk/india-index-options-1m`, revision `0f4800e4`, CC BY-NC 4.0 | 1-minute prices, volume, OI. NIFTY expiries 2021-05-27 to 2026-05-26, BANKNIFTY to 2026-06 | `data/md/options/hf` (raw), `clean` (checked) | no |
+| Hugging Face `thetrademarkk/india-index-options-1m`, revision `0f4800e4`, CC BY-NC 4.0 | 1-minute prices, volume, OI. Expiries 2021-05-27 to 2026-05-26 | `data/md/options/hf` (raw), `clean` (checked) | no |
 | NSE daily F&O file | end of day, every contract, official | `data/md/options/nse` | no |
 
 **NSE files are never downloaded by a script.** NSE's terms forbid systematic or automated collection **[Fact]**. Download them

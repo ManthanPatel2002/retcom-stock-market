@@ -13,7 +13,7 @@
   Live since 2026-12-29: 10 candidates v1 on paper (user-approved, unproven). Wide check, out-of-sample: tech_trend_hold +0.48R/48,
   tech_52wk_breakout +0.24R/60 (in-sample negative), tech_pullback -0.03R/249 (does not hold up).
 - 2026-12-29 option history (docs/data/OPTION-HISTORY.md): `md options fetch|check|import-nse`; 321 of 329 files passed (101 M rows,
-  2021-05 to 2026-06, unofficial, personal use). `strategies/realopt.py` + `strategy backtest --universe real_options`: second test on
+  2021-05 to 2026-05, unofficial, personal use). `strategies/realopt.py` + `strategy backtest --universe real_options`: second test on
   real premiums, never a gate. NSE files only by hand (NSE terms; knowledge/news/sources-india.md 3a).
 - 2026-12-29 backtest fix: `engine.valid_until` counts weekdays like live paper trading. Before, Friday's ideas expired on Sunday
   (options_weekly lost 154 of 167 signals). All daily versions retested; results from before this date are not comparable.
