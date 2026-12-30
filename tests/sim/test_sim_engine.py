@@ -8,7 +8,7 @@ import pytest
 from sim_helpers import DAY, at, instruments
 
 from retcom_market.sim.account import Entry
-from retcom_market.sim.engine import AccountLimits, Engine, Exits, OrderRequest
+from retcom_market.sim.engine import AccountLimits, Engine, Exits, OrderError, OrderRequest
 from retcom_market.sim.rules import SimRules
 from retcom_market.sim.settlement import (
     CAType,
@@ -17,7 +17,7 @@ from retcom_market.sim.settlement import (
     force_close_before_tender,
     settle_expiry,
 )
-from retcom_market.sim.types import Bar, OrderStatus, OrderType, Product, Side, Validity
+from retcom_market.sim.types import Bar, Order, OrderStatus, OrderType, Product, Side, Validity
 
 D = Decimal
 Feed = Callable[..., None]
@@ -503,3 +503,199 @@ def test_snapshot_restore_continues_identically(rules: SimRules) -> None:
     assert snapshot.dump(a) == snapshot.dump(b)
     with pytest.raises(ValueError):
         snapshot.restore(b, json.loads(blob))
+
+
+# ------------------------------------------- changed orders and baskets (RQA-0011, 0013, 0014)
+def price_1000(eng: Engine, feed: Feed) -> None:
+    """One quote for the whole test: its age does not matter here."""
+    eng.use_quote_staleness = False
+    feed("2885", "1000", at(10, 0), "999.95", "1000.05")
+
+
+def hold(eng: Engine, feed: Feed, qty: int) -> None:
+    """Own ``qty`` delivery shares; price 1000."""
+    price_1000(eng, feed)
+    o = eng.place(req(qty=qty, product=Product.CNC), at(10, 0))
+    assert o.status is OrderStatus.FILLED
+
+
+def cnc_sell(qty: int, price: str | None = None) -> OrderRequest:
+    kind = OrderType.MARKET if price is None else OrderType.LIMIT
+    limit = None if price is None else D(price)
+    return req(side=Side.SELL, qty=qty, product=Product.CNC, order_type=kind, price=limit)
+
+
+def limit_buy(eng: Engine, qty: int = 10, price: str = "990", **kw: object) -> Order:
+    o = eng.place(req(qty=qty, order_type=OrderType.LIMIT, price=D(price), **kw), at(10, 1))
+    assert o.status is OrderStatus.OPEN
+    return o
+
+
+def refused(eng: Engine, o: Order, msg: str, **change: object) -> None:
+    before = (o.qty, o.price, o.trigger, o.status)
+    with pytest.raises(OrderError, match=msg):
+        eng.modify(o.id, at(10, 2), **change)  # type: ignore[arg-type]
+    assert (o.qty, o.price, o.trigger, o.status) == before
+
+
+@pytest.mark.parametrize(
+    ("own", "legs"),
+    [
+        (0, [cnc_sell(5)]),
+        (5, [cnc_sell(3), cnc_sell(3)]),  # each leg alone would be fine
+        (0, [req(qty=5, product=Product.CNC), cnc_sell(5)]),  # the buy may not fill first
+    ],
+)
+def test_comb_basket_needs_the_shares(
+    eng: Engine, feed: Feed, own: int, legs: list[OrderRequest]
+) -> None:
+    hold(eng, feed, 1)
+    if own:
+        hold(eng, feed, own - 1)
+    else:
+        eng.place(cnc_sell(1), at(10, 0))
+    placed = eng.place_basket(legs, at(10, 1), combined=True)
+    assert [o.status for o in placed] == [OrderStatus.REJECTED] * len(legs)
+    assert "holdings" in placed[0].reject_reason
+    assert eng.accounts["A"].holdings["2885"].qty == own
+
+
+def test_comb_basket_counts_shares_in_open_sells(eng: Engine, feed: Feed) -> None:
+    hold(eng, feed, 5)
+    eng.place(cnc_sell(3, "1050"), at(10, 1))
+    assert eng.place_basket([cnc_sell(3)], at(10, 2), True)[0].status is OrderStatus.REJECTED
+    assert eng.place_basket([cnc_sell(2)], at(10, 2), True)[0].status is OrderStatus.FILLED
+
+
+def test_comb_basket_delivery_buys_need_full_cash(eng: Engine, feed: Feed) -> None:
+    price_1000(eng, feed)
+    big = [req(qty=300, product=Product.CNC), req(qty=300, product=Product.CNC)]  # 6 lakh of 5
+    assert {o.status for o in eng.place_basket(big, at(10, 1), True)} == {OrderStatus.REJECTED}
+    ok = [req(qty=200, product=Product.CNC), req(qty=200, product=Product.CNC)]
+    assert {o.status for o in eng.place_basket(ok, at(10, 2), True)} == {OrderStatus.FILLED}
+    assert cash(eng) > 0
+
+
+def test_change_cannot_sell_more_than_held(eng: Engine, feed: Feed) -> None:
+    hold(eng, feed, 5)
+    o = eng.place(cnc_sell(4, "1050"), at(10, 1))
+    refused(eng, o, "holdings", qty=10)
+    refused(eng, o, "holdings", qty=10, price=D("999"))
+    eng.modify(o.id, at(10, 2), qty=5)  # the order itself is not counted twice
+    eng.modify(o.id, at(10, 2), price=D("999"))
+    assert o.status is OrderStatus.FILLED and eng.accounts["A"].holdings["2885"].qty == 0
+
+
+def test_change_needs_funds(eng: Engine, feed: Feed) -> None:
+    price_1000(eng, feed)
+    o = limit_buy(eng, product=Product.CNC)
+    refused(eng, o, "insufficient funds", qty=5000)
+    eng.modify(o.id, at(10, 2), qty=20)
+    assert o.qty == 20
+
+
+def test_change_follows_the_account_limits(eng: Engine, feed: Feed) -> None:
+    price_1000(eng, feed)
+    o = limit_buy(eng)
+    refused(eng, o, "too far", price=D("1500"))
+    eng.limits["A"] = AccountLimits(max_order_value=D("15000"), max_open_orders=1)
+    refused(eng, o, "account limit", qty=20)
+    eng.modify(o.id, at(10, 2), qty=12)  # the only open order does not block its own change
+    eng.limits["A"] = AccountLimits(kill_switch=True)
+    refused(eng, o, "kill switch", price=D("991"))
+    refused(eng, o, "kill switch", qty=13)
+    eng.modify(o.id, at(10, 3), qty=5)  # less risk is always allowed
+    assert o.qty == 5
+
+
+def test_change_after_the_loss_limit(eng: Engine, feed: Feed) -> None:
+    price_1000(eng, feed)
+    entry = limit_buy(eng)
+    eng.place(req(qty=10), at(10, 1))
+    way_out = eng.place(req(side=Side.SELL, order_type=OrderType.LIMIT, price=D("1050")), at(10, 1))
+    eng.limits["A"] = AccountLimits(loss_breached_at=at(10, 1))
+    refused(eng, entry, "daily loss limit", price=D("995"))
+    eng.modify(way_out.id, at(10, 2), price=D("1040"))
+    assert way_out.price == D("1040")
+
+
+def test_target_and_stop_of_delivery_shares_can_be_moved(eng: Engine, feed: Feed) -> None:
+    price_1000(eng, feed)
+    exits = Exits(target=D("1100"), stop=D("950"))
+    eng.place(req(qty=5, product=Product.CNC, exits=exits), at(10, 0))
+    target = next(o for o in eng.orders.values() if o.tag == "TARGET")
+    stop = next(o for o in eng.orders.values() if o.tag == "STOP")
+    eng.modify(target.id, at(10, 1), price=D("1250"))  # 25% away: fine for an exit
+    eng.modify(stop.id, at(10, 1), trigger=D("960"))
+    refused(eng, target, "holdings", qty=6)
+    feed("2885", "959", at(10, 2), "958.95", "959.05")
+    assert stop.status is OrderStatus.FILLED and target.status is OrderStatus.CANCELLED
+
+
+def test_change_of_a_triggered_stop_limit(eng: Engine, feed: Feed) -> None:
+    price_1000(eng, feed)
+    o = eng.place(req(order_type=OrderType.SL, trigger=D("1005"), price=D("1006")), at(10, 0))
+    feed("2885", "1010", at(10, 1), "1009.95", "1010.05")  # triggered, limit not reached
+    assert o.triggered and o.status is OrderStatus.OPEN
+    eng.modify(o.id, at(10, 2), price=D("1011"))
+    assert o.status is OrderStatus.FILLED
+
+
+def test_change_of_an_after_market_order(eng: Engine, feed: Feed) -> None:
+    feed("2885", "1000", at(15, 0), "999.95", "1000.05")
+    o = eng.place(
+        req(product=Product.CNC, order_type=OrderType.LIMIT, price=D("990"), amo=True), at(18, 0)
+    )
+    assert o.status is OrderStatus.AMO
+    eng.modify(o.id, at(18, 1), price=D("995"))
+    with pytest.raises(OrderError, match="insufficient funds"):
+        eng.modify(o.id, at(18, 2), qty=5000)
+    assert (o.qty, o.price, o.status) == (10, D("995"), OrderStatus.AMO)
+
+
+def test_no_larger_intraday_order_after_the_cutoff(eng: Engine, feed: Feed) -> None:
+    price_1000(eng, feed)
+    o = limit_buy(eng)
+    s = eng.rules.session(eng.instruments["2885"].exchange, DAY)
+    assert s is not None
+    with pytest.raises(OrderError, match="cut-off"):
+        eng.modify(o.id, s.mis_no_new_after, qty=20)
+    eng.modify(o.id, s.mis_no_new_after, qty=5)
+    assert o.qty == 5
+
+
+def _break_matching(eng: Engine, monkeypatch: pytest.MonkeyPatch, bad: Order) -> None:
+    real = eng._fill
+
+    def fill(o: Order, *a: object) -> object:
+        if o is bad:
+            raise ValueError("planted")
+        return real(o, *a)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(eng, "_fill", fill)
+
+
+def test_error_in_one_order_stops_only_that_order(
+    eng: Engine, feed: Feed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    price_1000(eng, feed)
+    bad, good = limit_buy(eng), limit_buy(eng)
+    _break_matching(eng, monkeypatch, bad)
+    seen: list[tuple[str, str]] = []
+    eng.on_order_error = lambda o, e: seen.append((o.id, str(e)))
+    feed("2885", "989", at(10, 2), "988.95", "989.05")
+    feed("2885", "988", at(10, 3), "987.95", "988.05")
+    assert good.status is OrderStatus.FILLED
+    assert (
+        bad.status is OrderStatus.REJECTED and bad.reject_reason == "stopped by an internal error"
+    )
+    assert seen == [(bad.id, "planted")]  # once, not on every tick
+
+
+def test_backtests_still_see_the_error(
+    eng: Engine, feed: Feed, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    price_1000(eng, feed)
+    _break_matching(eng, monkeypatch, limit_buy(eng))
+    with pytest.raises(ValueError, match="planted"):
+        feed("2885", "989", at(10, 2), "988.95", "989.05")

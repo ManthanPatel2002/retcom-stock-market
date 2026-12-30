@@ -121,6 +121,9 @@ class Engine:
     _client_keys: dict[tuple[str, str], str] = field(default_factory=dict)
     _day_start_equity: dict[str, Decimal] = field(default_factory=dict)
     underlying_price_hook: Callable[[str], Decimal | None] | None = None
+    # Paper service only: called when matching one order raises. That order is stopped and the
+    # others go on. Without a handler (backtests, tests) the error is raised.
+    on_order_error: Callable[[Order, Exception], None] | None = None
 
     # ================================================================ setup
     def next_id(self, prefix: str) -> str:
@@ -178,7 +181,15 @@ class Engine:
         s = self.rules.session(inst.exchange, day)
         return s is not None and s.open <= now < s.close
 
-    def _validate(self, req: OrderRequest, now: datetime) -> Instrument:
+    def _validate(
+        self, req: OrderRequest, now: datetime, change_of: Order | None = None
+    ) -> Instrument:
+        """Checks before an order is accepted. ``change_of`` is the open order that ``req`` would
+        replace: it is not counted twice, and engine-made exits (TARGET/STOP) keep their freedom
+        from the price and value checks, which they do not have when they are created either."""
+        filled = change_of.filled_qty if change_of is not None else 0
+        grows = change_of is None or req.qty > change_of.qty
+        exit_leg = change_of is not None and change_of.tag in ("TARGET", "STOP")
         inst = self.instruments.get(req.token)
         if inst is None:
             raise OrderError("unknown instrument")
@@ -193,7 +204,7 @@ class Engine:
         if (
             lim.loss_breached_at is not None
             and not req.tag.startswith("AUTO")
-            and not self._is_exit(acc, inst, req.side, req.product, req.qty)
+            and not self._is_exit(acc, inst, req.side, req.product, req.qty - filled)
         ):
             raise OrderError(
                 "daily loss limit reached: new entries are blocked until the next session "
@@ -228,7 +239,7 @@ class Engine:
             if bad:
                 raise OrderError("stop-limit price must be beyond the trigger")
         q = self.quotes.get(inst.token)
-        if q is not None:
+        if q is not None and not exit_leg:
             if q.upper_circuit and req.price and req.price > q.upper_circuit:
                 raise OrderError("price above upper circuit")
             if q.lower_circuit and req.price and req.price < q.lower_circuit:
@@ -257,7 +268,11 @@ class Engine:
                     raise OrderError("stop must be on the loss side of the entry price")
         if not req.amo and not self._session_open(inst, now):
             raise OrderError("market closed for this segment (use AMO)")
-        if req.product is Product.MIS and not req.tag.startswith(("AUTO", "TARGET", "STOP")):
+        if (
+            grows
+            and req.product is Product.MIS
+            and not req.tag.startswith(("AUTO", "TARGET", "STOP"))
+        ):
             s = self.rules.session(inst.exchange, now.astimezone(IST).date())
             if s is not None and now >= s.mis_no_new_after and not req.amo:
                 raise OrderError("no new intraday orders after the cut-off")
@@ -266,9 +281,9 @@ class Engine:
             for o in self.orders.values()
             if o.account_id == req.account_id and not o.status.is_final
         )
-        if open_count >= lim.max_open_orders:
+        if change_of is None and open_count >= lim.max_open_orders:
             raise OrderError("too many open orders")
-        if lim.max_order_value is not None:
+        if lim.max_order_value is not None and (grows or not exit_leg):
             px = req.price or req.trigger or (q.ltp if q else None)
             if px is not None and inst.value(px, req.qty) > lim.max_order_value:
                 raise OrderError("order value above the account limit")
@@ -338,7 +353,9 @@ class Engine:
             return req.trigger
         raise OrderError("no price available for this instrument")
 
-    def _pending_sell_qty(self, account_id: str, token: str) -> int:
+    def _pending_sell_qty(self, account_id: str, token: str, change_of: Order | None = None) -> int:
+        """Shares already promised to open delivery sells. An order that is being changed and its
+        OCO sibling (only one of the two can fill) are left out."""
         return sum(
             o.remaining
             for o in self.orders.values()
@@ -347,7 +364,19 @@ class Engine:
             and o.side is Side.SELL
             and o.product is Product.CNC
             and not o.status.is_final
+            and not (
+                change_of is not None
+                and (o is change_of or (o.oco_group and o.oco_group == change_of.oco_group))
+            )
         )
+
+    def _check_holdings(
+        self, acc: Account, token: str, qty: int, change_of: Order | None = None
+    ) -> None:
+        h = acc.holdings.get(token)
+        have = (h.qty if h else 0) - self._pending_sell_qty(acc.id, token, change_of)
+        if qty > have:
+            raise OrderError("not enough holdings to sell (no short delivery)")
 
     def margin_required(self, req: OrderRequest, now: datetime) -> Decimal:
         """Incremental funds the order needs (for the order window preview)."""
@@ -362,13 +391,16 @@ class Engine:
         after = self.compute_margin(acc, day, (inst, req.side.sign * req.qty, req.product, px))
         return max(after - before, ZERO) + premium
 
-    def _check_funds(self, inst: Instrument, req: OrderRequest, now: datetime) -> None:
+    def _check_funds(
+        self,
+        inst: Instrument,
+        req: OrderRequest,
+        now: datetime,
+        change_of: Order | None = None,
+    ) -> None:
         acc = self.accounts[req.account_id]
         if inst.kind is Kind.EQ and req.product is Product.CNC and req.side is Side.SELL:
-            h = acc.holdings.get(inst.token)
-            have = (h.qty if h else 0) - self._pending_sell_qty(req.account_id, inst.token)
-            if req.qty > have:
-                raise OrderError("not enough holdings to sell (no short delivery)")
+            self._check_holdings(acc, inst.token, req.qty, change_of)
             return
         if self._reduces_only(acc, inst, req):
             return
@@ -451,7 +483,52 @@ class Engine:
         self._emit_order(order, now)
         q = self.quotes.get(order.token)
         if q is not None:
-            self._match(order, inst, q, now, arriving=True)
+            self._match_one(order, inst, q, now, arriving=True)
+
+    def _match_one(
+        self, o: Order, inst: Instrument, q: Quote, now: datetime, arriving: bool = False
+    ) -> None:
+        """Match one order. With an error handler, an unexpected error stops only this order."""
+        if self.on_order_error is None:
+            self._match(o, inst, q, now, arriving)
+            return
+        try:
+            self._match(o, inst, q, now, arriving)
+        except Exception as e:  # any bug in one order must not stop the other accounts
+            self.on_order_error(o, e)
+            if not o.status.is_final:
+                o.status = OrderStatus.CANCELLED if o.filled_qty else OrderStatus.REJECTED
+                o.reject_reason = "stopped by an internal error"
+                o.updated_at = now
+                self._emit_order(o, now)
+
+    def _check_change(self, o: Order, new: Order, now: datetime) -> None:
+        """A changed order must pass what a new one has to pass. Only lowering the quantity is
+        always allowed: it cannot add risk."""
+        same = (o.price, o.trigger, o.order_type) == (new.price, new.trigger, new.order_type)
+        if same and new.qty <= o.qty:
+            return
+        ot, trigger = new.order_type, new.trigger
+        if o.triggered:  # a triggered stop order works as a limit or market order
+            ot = OrderType.LIMIT if ot is OrderType.SL else OrderType.MARKET
+            trigger = None
+        req = OrderRequest(
+            o.account_id,
+            o.token,
+            o.side,
+            new.qty,
+            order_type=ot,
+            product=o.product,
+            validity=o.validity,
+            price=new.price,
+            trigger=trigger,
+            ttl_offset=o.ttl_offset,
+            exits=self._exits.get(o.id),
+            tag=o.tag,
+            amo=o.status is OrderStatus.AMO,
+        )
+        inst = self._validate(req, now, o)
+        self._check_funds(inst, replace(req, qty=new.remaining), now, o)
 
     def modify(
         self,
@@ -475,13 +552,15 @@ class Engine:
         for px in (price, trigger):
             if px is not None and (px <= 0 or (inst.tick_size > 0 and px % inst.tick_size)):
                 raise OrderError("invalid price")
-        o.qty = new_qty
-        if price is not None:
-            o.price = price
-        if trigger is not None:
-            o.trigger = trigger
-        if order_type is not None:
-            o.order_type = order_type
+        new = replace(
+            o,
+            qty=new_qty,
+            price=o.price if price is None else price,
+            trigger=o.trigger if trigger is None else trigger,
+            order_type=o.order_type if order_type is None else order_type,
+        )
+        self._check_change(o, new, now)  # raises before anything is changed
+        o.qty, o.price, o.trigger, o.order_type = new.qty, new.price, new.trigger, new.order_type
         o.updated_at = now
         self._emit_order(o, now, note="modified")
         q = self.quotes.get(o.token)
@@ -490,7 +569,7 @@ class Engine:
             OrderStatus.PARTIAL,
             OrderStatus.TRIGGER_PENDING,
         ):
-            self._match(o, inst, q, now)
+            self._match_one(o, inst, q, now)
         return o
 
     def cancel(self, order_id: str, now: datetime, reason: str = "cancelled by user") -> Order:
@@ -551,6 +630,17 @@ class Engine:
         day = now.astimezone(IST).date()
         try:
             insts = [self._validate(r, now) for r in reqs]
+            # Delivery legs are not margin: sells need the shares, buys need the full cash.
+            sells: dict[str, int] = {}
+            delivery = ZERO
+            for inst, r in zip(insts, reqs, strict=True):
+                if inst.kind is Kind.EQ and r.product is Product.CNC:
+                    if r.side is Side.SELL:
+                        sells[inst.token] = sells.get(inst.token, 0) + r.qty
+                    else:
+                        delivery += inst.value(self._ref_price(inst, r), r.qty)
+            for token, qty in sells.items():
+                self._check_holdings(acc, token, qty)
             legs = self._legs(acc)
             for inst, r in zip(insts, reqs, strict=True):
                 legs.append(
@@ -566,7 +656,7 @@ class Engine:
                 ),
                 ZERO,
             )
-            need = max(after - acc.margin_used, ZERO) + max(premium, ZERO)
+            need = max(after - acc.margin_used, ZERO) + max(premium, ZERO) + delivery
             if need > self.available(acc_id):
                 raise OrderError(
                     f"insufficient funds for basket: need {need.quantize(Decimal('0.01'))}"
@@ -684,7 +774,7 @@ class Engine:
             ),
             key=lambda o: o.created_at,
         ):
-            self._match(o, inst, quote, now)
+            self._match_one(o, inst, quote, now)
 
     def _match(
         self, o: Order, inst: Instrument, q: Quote, now: datetime, arriving: bool = False
