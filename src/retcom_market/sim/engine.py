@@ -35,6 +35,8 @@ from retcom_market.sim.types import (
     Validity,
 )
 
+ENGINE_EXITS = ("TARGET", "STOP")  # tags of the exits the engine attaches to an entry
+
 
 class OrderError(ValueError):
     """Validation failure; message is safe to show to the user."""
@@ -182,14 +184,20 @@ class Engine:
         return s is not None and s.open <= now < s.close
 
     def _validate(
-        self, req: OrderRequest, now: datetime, change_of: Order | None = None
+        self,
+        req: OrderRequest,
+        now: datetime,
+        change_of: Order | None = None,
+        *,
+        price_checks: bool = True,
     ) -> Instrument:
         """Checks before an order is accepted. ``change_of`` is the open order that ``req`` would
         replace: it is not counted twice, and engine-made exits (TARGET/STOP) keep their freedom
-        from the price and value checks, which they do not have when they are created either."""
+        from the price and value checks, which they do not have when they are created either.
+        ``price_checks=False``: the last quote is from the day before (after-market release)."""
         filled = change_of.filled_qty if change_of is not None else 0
         grows = change_of is None or req.qty > change_of.qty
-        exit_leg = change_of is not None and change_of.tag in ("TARGET", "STOP")
+        exit_leg = change_of is not None and change_of.tag in ENGINE_EXITS
         inst = self.instruments.get(req.token)
         if inst is None:
             raise OrderError("unknown instrument")
@@ -239,7 +247,7 @@ class Engine:
             if bad:
                 raise OrderError("stop-limit price must be beyond the trigger")
         q = self.quotes.get(inst.token)
-        if q is not None and not exit_leg:
+        if q is not None and price_checks and not exit_leg:
             if q.upper_circuit and req.price and req.price > q.upper_circuit:
                 raise OrderError("price above upper circuit")
             if q.lower_circuit and req.price and req.price < q.lower_circuit:
@@ -335,9 +343,33 @@ class Engine:
     def refresh_margin(self, acc: Account, now: datetime) -> None:
         acc.margin_used = self.compute_margin(acc, now.astimezone(IST).date())
 
-    def available(self, account_id: str) -> Decimal:
+    def available(self, account_id: str, change_of: Order | None = None) -> Decimal:
+        """Funds for a new order. Cash promised to open buys is not available a second time."""
         acc = self.accounts[account_id]
-        return acc.available(self.instruments, self.prices())
+        return acc.available(self.instruments, self.prices()) - self._reserved(acc, change_of)
+
+    def _reserved(self, acc: Account, change_of: Order | None = None) -> Decimal:
+        """Cash that open delivery buys and option buys will pay when they fill. Buys that only
+        close a short option are left out: they release margin."""
+        total = ZERO
+        for o in self.orders.values():
+            if (
+                o.account_id != acc.id
+                or o is change_of
+                or o.side is not Side.BUY
+                or o.status.is_final
+                or o.tag in ENGINE_EXITS
+            ):
+                continue
+            inst = self.instruments[o.token]
+            if not (inst.is_option or (inst.kind is Kind.EQ and o.product is Product.CNC)):
+                continue
+            if self._shrinks(acc, o.token, o.product, o.side, o.remaining):
+                continue
+            px = o.price or o.trigger or self.ltp(o.token)
+            if px is not None:
+                total += inst.value(px, o.remaining)
+        return total
 
     def _ref_price(self, inst: Instrument, req: OrderRequest) -> Decimal:
         if req.price is not None:
@@ -353,33 +385,44 @@ class Engine:
             return req.trigger
         raise OrderError("no price available for this instrument")
 
-    def _pending_sell_qty(self, account_id: str, token: str, change_of: Order | None = None) -> int:
-        """Shares already promised to open delivery sells. An order that is being changed and its
-        OCO sibling (only one of the two can fill) are left out."""
+    def _pending_qty(
+        self,
+        account_id: str,
+        token: str,
+        side: Side,
+        product: Product,
+        change_of: Order | None = None,
+    ) -> int:
+        """Quantity already promised to the user's other open orders on this side. Left out: the
+        order that is being changed, and the engine's own targets and stops. Those make room:
+        they shrink as soon as the position does (``_fit_exits``). For the same reason nothing
+        holds back a change of such a target or stop."""
+        if change_of is not None and change_of.tag in ENGINE_EXITS:
+            return 0
         return sum(
             o.remaining
             for o in self.orders.values()
             if o.account_id == account_id
             and o.token == token
-            and o.side is Side.SELL
-            and o.product is Product.CNC
+            and o.side is side
+            and o.product is product
             and not o.status.is_final
-            and not (
-                change_of is not None
-                and (o is change_of or (o.oco_group and o.oco_group == change_of.oco_group))
-            )
+            and o is not change_of
+            and o.tag not in ENGINE_EXITS
         )
 
     def _check_holdings(
         self, acc: Account, token: str, qty: int, change_of: Order | None = None
     ) -> None:
         h = acc.holdings.get(token)
-        have = (h.qty if h else 0) - self._pending_sell_qty(acc.id, token, change_of)
+        pending = self._pending_qty(acc.id, token, Side.SELL, Product.CNC, change_of)
+        have = (h.qty if h else 0) - pending
         if qty > have:
             raise OrderError("not enough holdings to sell (no short delivery)")
 
-    def margin_required(self, req: OrderRequest, now: datetime) -> Decimal:
-        """Incremental funds the order needs (for the order window preview)."""
+    def margin_required(self, req: OrderRequest, now: datetime, pending: int = 0) -> Decimal:
+        """Incremental funds the order needs (for the order window preview). ``pending``: quantity
+        of open orders on the same side that is assumed to fill first."""
         inst = self.instruments[req.token]
         acc = self.accounts[req.account_id]
         px = self._ref_price(inst, req)
@@ -388,7 +431,8 @@ class Engine:
             return inst.value(px, req.qty) if req.side is Side.BUY else ZERO
         premium = inst.value(px, req.qty) if (inst.is_option and req.side is Side.BUY) else ZERO
         before = self.compute_margin(acc, day)
-        after = self.compute_margin(acc, day, (inst, req.side.sign * req.qty, req.product, px))
+        qty = req.side.sign * (req.qty + pending)
+        after = self.compute_margin(acc, day, (inst, qty, req.product, px))
         return max(after - before, ZERO) + premium
 
     def _check_funds(
@@ -402,15 +446,48 @@ class Engine:
         if inst.kind is Kind.EQ and req.product is Product.CNC and req.side is Side.SELL:
             self._check_holdings(acc, inst.token, req.qty, change_of)
             return
-        if self._reduces_only(acc, inst, req):
+        # Two exits that wait for a price can both fill: together they must not exceed the position.
+        # A market exit is never held back by a waiting one: closing now always comes first, and
+        # the waiting exit is checked again when it is about to fill (_check_fill).
+        pending = 0
+        waits = req.order_type is not OrderType.MARKET and not req.tag.startswith("AUTO")
+        if waits and self._shrinks(acc, inst.token, req.product, req.side, 1):
+            pending = self._pending_qty(acc.id, inst.token, req.side, req.product, change_of)
+        if self._shrinks(acc, inst.token, req.product, req.side, req.qty + pending):
             return
-        need = self.margin_required(req, now)
-        if need > self.available(req.account_id):
-            raise OrderError(f"insufficient funds: need {need.quantize(Decimal('0.01'))}")
+        need = self.margin_required(req, now, pending)
+        if need > self.available(req.account_id, change_of):
+            why = " (other open orders already close this position)" if pending else ""
+            raise OrderError(f"insufficient funds: need {need.quantize(Decimal('0.01'))}{why}")
 
-    @staticmethod
-    def _reduces_only(acc: Account, inst: Instrument, req: OrderRequest) -> bool:
-        return Engine._shrinks(acc, inst.token, req.product, req.side, req.qty)
+    def _check_fill(self, o: Order, inst: Instrument, sl: F.FillSlice, now: datetime) -> None:
+        """A waiting order was accepted earlier. The cash, shares or position it counted on can be
+        gone by now, so look again before it fills. Engine exits and square-offs are free."""
+        if o.tag in ENGINE_EXITS or o.tag.startswith("AUTO"):
+            return
+        acc = self.accounts[o.account_id]
+        qty = min(sl.qty, o.remaining)
+        if inst.kind is Kind.EQ and o.product is Product.CNC and o.side is Side.SELL:
+            h = acc.holdings.get(inst.token)
+            if qty > (h.qty if h else 0):
+                raise OrderError("the shares for this order are no longer there")
+            return
+        if self._shrinks(acc, inst.token, o.product, o.side, qty):
+            return
+        req = OrderRequest(acc.id, o.token, o.side, qty, product=o.product, price=sl.price)
+        need = self.margin_required(req, now)
+        if need > acc.available(self.instruments, self.prices()):
+            raise OrderError(
+                f"insufficient funds when the order was about to fill: "
+                f"need {need.quantize(Decimal('0.01'))}"
+            )
+
+    def _stop_order(self, o: Order, reason: str, now: datetime) -> None:
+        """End an open order that may not go on. A part that already filled stays."""
+        o.status = OrderStatus.CANCELLED if o.filled_qty else OrderStatus.REJECTED
+        o.reject_reason = reason
+        o.updated_at = now
+        self._emit_order(o, now)
 
     @staticmethod
     def _shrinks(acc: Account, token: str, product: Product, side: Side, qty: int) -> bool:
@@ -497,10 +574,7 @@ class Engine:
         except Exception as e:  # any bug in one order must not stop the other accounts
             self.on_order_error(o, e)
             if not o.status.is_final:
-                o.status = OrderStatus.CANCELLED if o.filled_qty else OrderStatus.REJECTED
-                o.reject_reason = "stopped by an internal error"
-                o.updated_at = now
-                self._emit_order(o, now)
+                self._stop_order(o, "stopped by an internal error", now)
 
     def _check_change(self, o: Order, new: Order, now: datetime) -> None:
         """A changed order must pass what a new one has to pass. Only lowering the quantity is
@@ -815,6 +889,12 @@ class Engine:
         for sl in slices:
             if o.remaining <= 0:
                 break
+            if not arriving:
+                try:
+                    self._check_fill(o, inst, sl, now)
+                except OrderError as e:
+                    self._stop_order(o, str(e), now)
+                    return
             self._fill(o, inst, F.FillSlice(sl.price, min(sl.qty, o.remaining)), q.mid, now)
         if o.validity is Validity.IOC and not o.status.is_final:
             o.status = OrderStatus.CANCELLED
@@ -839,6 +919,11 @@ class Engine:
             if sl is not None:
                 if o.status is OrderStatus.TRIGGER_PENDING:
                     o.triggered = True
+                try:
+                    self._check_fill(o, inst, sl, now)
+                except OrderError as e:
+                    self._stop_order(o, str(e), now)
+                    continue
                 self._fill(o, inst, sl, bar.open, now)
         self.quotes[bar.token] = Quote(bar.token, now, bar.close, volume=bar.volume, oi=bar.oi)
         self._update_trails(bar.token, bar.close, now)
@@ -929,25 +1014,47 @@ class Engine:
         ex = self._exits.get(o.id)
         if ex is not None:
             self._arm_exits(o, inst, f, ex, now)
-        # Position flat -> orphaned exits (target/stop) for it are cancelled.
+        self._fit_exits(o, now)
+
+    def _fit_exits(self, o: Order, now: datetime) -> None:
+        """Targets and stops never cover more than the open position, else a stop that fires after
+        a part sale would open a short. The oldest entry gives way first (FIFO)."""
         acc = self.accounts[o.account_id]
-        p = acc.positions.get((o.token, o.product))
-        flat = p is None or p.qty == 0
         if o.product is Product.CNC:
             h = acc.holdings.get(o.token)
-            flat = h is None or h.qty == 0
-        if flat:
-            for s in self.orders.values():
-                if (
-                    s.account_id == o.account_id
-                    and s.token == o.token
-                    and s.product is o.product
-                    and s.tag in ("TARGET", "STOP")
-                    and not s.status.is_final
-                ):
-                    s.status = OrderStatus.CANCELLED
-                    s.reject_reason = "position closed"
-                    self._emit_order(s, now)
+            held = h.qty if h else 0
+        else:
+            p = acc.positions.get((o.token, o.product))
+            held = p.qty if p else 0
+        groups: dict[tuple[Side, str], list[Order]] = {}
+        for s in self.orders.values():
+            if (
+                s.account_id == o.account_id
+                and s.token == o.token
+                and s.product is o.product
+                and s.tag in ENGINE_EXITS
+                and not s.status.is_final
+            ):
+                groups.setdefault((s.side, s.oco_group or s.id), []).append(s)
+        for side in Side:
+            covers = max(held if side is Side.SELL else -held, 0)
+            mine = [g for (sd, _), g in groups.items() if sd is side]
+            excess = sum(max(s.remaining for s in g) for g in mine) - covers
+            for g in mine:
+                if excess <= 0:
+                    break
+                size = max(s.remaining for s in g)
+                left = max(size - excess, 0)
+                excess -= size - left
+                for s in g:
+                    if s.remaining <= left:
+                        continue
+                    s.qty = s.filled_qty + left
+                    s.updated_at = now
+                    if left == 0:
+                        s.status = OrderStatus.CANCELLED
+                        s.reject_reason = "position closed"
+                    self._emit_order(s, now, note="" if left == 0 else "exit resized")
 
     def _arm_exits(self, entry: Order, inst: Instrument, f: Fill, ex: Exits, now: datetime) -> None:
         group = entry.id
@@ -1077,7 +1184,33 @@ class Engine:
         for o in list(self.orders.values()):
             if o.status is OrderStatus.AMO and self.instruments[o.token].exchange is exch:
                 o.is_amo = False
+                try:
+                    self._check_release(o, now)
+                except OrderError as e:
+                    self._stop_order(o, str(e), now)
+                    continue
                 self._activate(o, self.instruments[o.token], now)
+
+    def _check_release(self, o: Order, now: datetime) -> None:
+        """The night can change the account: kill switch, limits, cash and shares are checked again
+        at the open. Prices are not: the last quote is from the day before."""
+        req = OrderRequest(
+            o.account_id,
+            o.token,
+            o.side,
+            o.qty,
+            order_type=o.order_type,
+            product=o.product,
+            validity=o.validity,
+            price=o.price,
+            trigger=o.trigger,
+            ttl_offset=o.ttl_offset,
+            tag=o.tag,
+        )
+        inst = self._validate(req, now, o, price_checks=False)
+        # Without any price yet (engine just restarted) the check at the fill has to do.
+        if o.price is not None or o.trigger is not None or self.ltp(o.token) is not None:
+            self._check_funds(inst, req, now, o)
 
     def _square_off(self, exch: Exchange, now: datetime) -> None:
         for o in list(self.orders.values()):

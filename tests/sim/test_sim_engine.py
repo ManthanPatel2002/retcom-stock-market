@@ -699,3 +699,185 @@ def test_backtests_still_see_the_error(
     _break_matching(eng, monkeypatch, limit_buy(eng))
     with pytest.raises(ValueError, match="planted"):
         feed("2885", "989", at(10, 2), "988.95", "989.05")
+
+
+# ---------------------- waiting orders, exits, after-market release (RQA-0012, 0015, 0016)
+LOT = 65
+NEXT_DAY = timedelta(days=1)
+
+
+def option_100(eng: Engine, feed: Feed, funds: str) -> None:
+    """Call at 100, index at 25,700, account with ``funds``."""
+    eng.use_quote_staleness = False
+    feed("26000", "25700", at(10, 0))
+    feed("C25700", "100", at(10, 0), "99.9", "100.1")
+    eng.post_cash("A", at(10, 0), Entry.DEPOSIT, D(funds) - cash(eng), "test")
+
+
+def call(side: Side, qty: int = LOT, price: str | None = None, **kw: object) -> OrderRequest:
+    if price is not None:
+        kw |= {"order_type": OrderType.LIMIT, "price": D(price)}
+    return req("C25700", side, qty, product=Product.NRML, **kw)
+
+
+def calls_held(eng: Engine) -> int:
+    p = eng.position("A", "C25700", Product.NRML)
+    return p.qty if p else 0
+
+
+def test_waiting_delivery_buys_reserve_their_cash(eng: Engine, feed: Feed) -> None:
+    price_1000(eng, feed)
+    a = limit_buy(eng, 400, product=Product.CNC)  # 396,000 of 500,000
+    assert eng.available("A") == D("104000")
+    b = eng.place(
+        req(qty=400, product=Product.CNC, order_type=OrderType.LIMIT, price=D("990")), at(10, 1)
+    )
+    assert b.status is OrderStatus.REJECTED and "insufficient funds" in b.reject_reason
+    eng.modify(a.id, at(10, 2), price=D("991"))  # its own reservation does not block it
+    eng.cancel(a.id, at(10, 3))
+    assert eng.available("A") == D("500000")
+
+
+def test_waiting_option_buys_reserve_the_premium(eng: Engine, feed: Feed) -> None:
+    option_100(eng, feed, "10000")
+    st = [eng.place(call(Side.BUY, price="95"), at(10, 1)).status for _ in range(2)]
+    assert st == [OrderStatus.OPEN, OrderStatus.REJECTED]
+
+
+def test_cash_gone_before_the_fill(eng: Engine, feed: Feed) -> None:
+    price_1000(eng, feed)
+    o = limit_buy(eng, 400, product=Product.CNC)
+    eng.post_cash("A", at(10, 1), Entry.CHARGES, D("-300000"), "test")
+    feed("2885", "989", at(10, 2), "988.95", "989.05")
+    assert o.status is OrderStatus.REJECTED and "about to fill" in o.reject_reason
+    assert cash(eng) == D("200000")
+
+
+def test_second_waiting_exit_needs_margin(eng: Engine, feed: Feed) -> None:
+    option_100(eng, feed, "20000")
+    eng.place(call(Side.BUY), at(10, 0))
+    a = eng.place(call(Side.SELL, price="110"), at(10, 1))
+    b = eng.place(call(Side.SELL, price="111"), at(10, 1))
+    assert a.status is OrderStatus.OPEN
+    assert b.status is OrderStatus.REJECTED and "already close this position" in b.reject_reason
+    now = eng.place(call(Side.SELL), at(10, 2))  # closing now is never held back by a waiting exit
+    assert now.status is OrderStatus.FILLED and calls_held(eng) == 0
+    feed("C25700", "112", at(10, 3), "111.9", "112.1")
+    assert a.status is OrderStatus.REJECTED and calls_held(eng) == 0
+
+
+def test_two_half_exits_are_fine(eng: Engine, feed: Feed) -> None:
+    option_100(eng, feed, "20000")
+    eng.place(call(Side.BUY, 2 * LOT), at(10, 0))
+    for px in ("110", "111"):
+        assert eng.place(call(Side.SELL, price=px), at(10, 1)).status is OrderStatus.OPEN
+    feed("C25700", "112", at(10, 3), "111.9", "112.1")
+    assert calls_held(eng) == 0
+
+
+def test_second_exit_with_enough_margin_may_open_a_short(eng: Engine, feed: Feed) -> None:
+    option_100(eng, feed, "500000")
+    eng.place(call(Side.BUY), at(10, 0))
+    for px in ("110", "111"):
+        assert eng.place(call(Side.SELL, price=px), at(10, 1)).status is OrderStatus.OPEN
+
+
+def test_stop_follows_a_part_sale(eng: Engine, feed: Feed) -> None:
+    option_100(eng, feed, "500000")
+    eng.place(call(Side.BUY, 2 * LOT, exits=Exits(target=D("150"), stop=D("80"))), at(10, 0))
+    eng.place(call(Side.SELL), at(10, 1))
+    exits = {o.tag: o for o in eng.orders.values() if o.tag in ("TARGET", "STOP")}
+    assert {t: o.remaining for t, o in exits.items()} == {"TARGET": LOT, "STOP": LOT}
+    feed("C25700", "79", at(10, 2), "78.9", "79.1")
+    assert exits["STOP"].status is OrderStatus.FILLED and calls_held(eng) == 0
+    assert exits["TARGET"].status is OrderStatus.CANCELLED
+
+
+def test_oldest_entry_gives_way_first(eng: Engine, feed: Feed) -> None:
+    option_100(eng, feed, "500000")
+    for stop in ("80", "85"):
+        eng.place(call(Side.BUY, exits=Exits(stop=D(stop))), at(10, 0))
+    eng.place(call(Side.SELL), at(10, 1))
+    left = [(o.trigger, o.status) for o in eng.orders.values() if o.tag == "STOP"]
+    assert left == [
+        (D("80"), OrderStatus.CANCELLED),
+        (D("85"), OrderStatus.TRIGGER_PENDING),
+    ]
+
+
+def test_delivery_with_target_and_stop_can_be_closed(eng: Engine, feed: Feed) -> None:
+    price_1000(eng, feed)
+    ex = Exits(target=D("1100"), stop=D("950"))
+    eng.place(req(product=Product.CNC, exits=ex), at(10, 0))
+    c = eng.close_position("A", "2885", Product.CNC, at(10, 1))
+    assert c is not None and c.status is OrderStatus.FILLED
+    assert all(o.status.is_final for o in eng.orders.values())
+
+
+def test_own_exit_does_not_block_moving_the_stop(eng: Engine, feed: Feed) -> None:
+    option_100(eng, feed, "20000")
+    eng.place(call(Side.BUY, exits=Exits(stop=D("80"))), at(10, 0))
+    assert eng.place(call(Side.SELL, price="110"), at(10, 1)).status is OrderStatus.OPEN
+    stop = next(o for o in eng.orders.values() if o.tag == "STOP")
+    eng.modify(stop.id, at(10, 2), trigger=D("85"))
+    assert stop.trigger == D("85")
+
+
+def after_market(eng: Engine, feed: Feed, **kw: object) -> Order:
+    feed("2885", "1000", at(15, 0), "999.95", "1000.05")
+    o = eng.place(req(product=Product.CNC, amo=True, **kw), at(18, 0))
+    assert o.status is OrderStatus.AMO
+    return o
+
+
+def open_next_day(eng: Engine, feed: Feed, price: str = "1000") -> None:
+    t = at(9, 15, 1) + NEXT_DAY
+    eng.start_of_day(at(8, 55) + NEXT_DAY)
+    eng.on_time(t)
+    feed("2885", price, t, price, price)
+
+
+@pytest.mark.parametrize(
+    ("limits", "msg"),
+    [
+        ({"kill_switch": True}, "kill switch"),
+        ({"max_order_value": D("5000")}, "account limit"),
+    ],
+)
+def test_after_market_order_meets_the_limits_at_the_open(
+    eng: Engine, feed: Feed, limits: dict[str, object], msg: str
+) -> None:
+    o = after_market(eng, feed)
+    for k, v in limits.items():
+        setattr(eng.limits["A"], k, v)
+    open_next_day(eng, feed)
+    assert o.status is OrderStatus.REJECTED and msg in o.reject_reason
+    assert cash(eng) == D("500000")
+
+
+def test_after_market_order_without_the_cash_at_the_open(eng: Engine, feed: Feed) -> None:
+    o = after_market(eng, feed)
+    eng.post_cash("A", at(20, 0), Entry.CHARGES, D("-495000"), "test")
+    open_next_day(eng, feed)
+    assert o.status is OrderStatus.REJECTED and "insufficient funds" in o.reject_reason
+
+
+def test_after_market_orders_reserve_cash_together(eng: Engine, feed: Feed) -> None:
+    after_market(eng, feed, qty=300)
+    b = eng.place(req(qty=300, product=Product.CNC, amo=True), at(18, 1))
+    assert b.status is OrderStatus.REJECTED and "insufficient funds" in b.reject_reason
+
+
+def test_after_market_order_survives_a_price_gap(eng: Engine, feed: Feed) -> None:
+    """A gap at the open is no reason to refuse: only the account is checked again."""
+    o = after_market(eng, feed, order_type=OrderType.LIMIT, price=D("1010"))
+    open_next_day(eng, feed, "900")
+    assert o.status is OrderStatus.FILLED
+
+
+def test_after_market_order_released_before_any_price(eng: Engine, feed: Feed) -> None:
+    """Engine restarted in the night: no quote yet at 09:15. The check is done at the fill."""
+    o = after_market(eng, feed)
+    eng.quotes.clear()
+    open_next_day(eng, feed)
+    assert o.status is OrderStatus.FILLED

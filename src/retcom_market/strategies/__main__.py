@@ -2,7 +2,7 @@
 
   python -m retcom_market.strategies list
   python -m retcom_market.strategies fundamentals-history   # Yahoo -> data/fundamentals_hist.json
-  python -m retcom_market.strategies backtest --id swing_ft [--start 2010-01-01 --end 2024-11-29]
+  python -m retcom_market.strategies backtest --id swing_ft [--start 2021-01-01 --end 2024-11-29]
         [--walk-forward] [--technical-only] [--no-save]
 
 Reports are saved to ``advisor.strategy_backtests`` for the Paper Trading UI. Research stops
@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from retcom_market.advisor import db as adb
 from retcom_market.advisor.paper import LiquidityCap
 from retcom_market.advisor.rules import load_rules
+from retcom_market.backtest.walkforward import windows
 from retcom_market.md import bulk, quality
 from retcom_market.md.registry import Registry
 from retcom_market.md.settings import MdSettings
@@ -53,13 +54,17 @@ WF = {
     "options_intraday": (2 * 365, 180, 1),
     "options_weekly": (3 * 365, 365, 10),
 }
-DEFAULT_START = {
+# First day with sourced trading costs (sim/defaults/paper_rules.toml). Earlier results would rest
+# on invented costs, so no backtest starts before it (owner's decision, 2026-12-30).
+COSTS_FROM = date(2020, 7, 1)
+DATA_FROM = {
     "swing": date(2008, 1, 1),
     "long_term": date(2006, 1, 1),
     "intraday": date(2017, 6, 1),
     "options_intraday": date(2015, 6, 1),
     "options_weekly": date(2012, 1, 1),
 }
+DEFAULT_START = {style: max(day, COSTS_FROM) for style, day in DATA_FROM.items()}
 
 
 def _db_url() -> str:
@@ -191,6 +196,14 @@ def _backtest(
 ) -> int:
     start = date.fromisoformat(a.start) if a.start else DEFAULT_START[strat.style]
     end = min(date.fromisoformat(a.end) if a.end else LAST_RESEARCH_DAY, LAST_RESEARCH_DAY)
+    if a.walk_forward:
+        train, test, purge = WF[strat.style]
+        if not windows(start, end, train, test, purge_days=purge):
+            print(
+                f"{strat.id}: no walk-forward test possible: {start} to {end} is shorter than one "
+                f"training and test period ({train + purge + test} days)"
+            )
+            return 1
     eng = None if a.offline else _engine()
     lots = {} if eng is None else _lots(eng)
     t0 = time.time()
@@ -590,6 +603,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 date.fromisoformat(d)
             except ValueError:
                 p.error("dates must be YYYY-MM-DD")
+    if a.start and date.fromisoformat(a.start) < COSTS_FROM:
+        p.error(f"--start must be {COSTS_FROM} or later: no sourced trading costs before that day")
     try:
         check_params(REGISTRY[a.id], _params(a.param))
     except (ValueError, ArithmeticError) as e:
